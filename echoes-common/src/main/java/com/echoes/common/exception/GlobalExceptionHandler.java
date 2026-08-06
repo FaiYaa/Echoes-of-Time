@@ -9,6 +9,8 @@ import org.springframework.context.MessageSourceResolvable;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.validation.BindException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
@@ -113,6 +115,19 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ApiResponse<Void>> handleDataIntegrityViolation(DataIntegrityViolationException ex) {
         log.warn("数据完整性冲突", ex);
         return build(CommonErrorCode.CONFLICT, CommonErrorCode.CONFLICT.getMessage());
+    }
+
+    /** 方法级安全（@PreAuthorize）拒绝访问。过滤器链上的拒绝由 RestAccessDeniedHandler 处理。 */
+    @ExceptionHandler(AccessDeniedException.class)
+    public ResponseEntity<ApiResponse<Void>> handleAccessDenied(AccessDeniedException ex) {
+        log.warn("越权访问: {}", ex.getMessage());
+        return build(CommonErrorCode.FORBIDDEN, CommonErrorCode.FORBIDDEN.getMessage());
+    }
+
+    @ExceptionHandler(AuthenticationException.class)
+    public ResponseEntity<ApiResponse<Void>> handleAuthentication(AuthenticationException ex) {
+        log.warn("认证失败: {}", ex.getMessage());
+        return build(CommonErrorCode.UNAUTHORIZED, CommonErrorCode.UNAUTHORIZED.getMessage());
     }
 
     /** 兜底：任何未被上面覆盖的异常。堆栈只进日志，不返回给客户端。 */

@@ -57,3 +57,13 @@ management:
 logging:
   level:
     com.echoes: DEBUG
+
+# ===== 本项目自定义配置（以下均为 mock 值，生产环境用环境变量覆盖）=====
+echoes:
+  security:
+    jwt:
+      # 至少 32 字节；生产环境务必通过 ECHOES_JWT_SECRET 注入随机密钥
+      secret: ${ECHOES_JWT_SECRET:echoes-of-time-mock-jwt-secret-key-change-me}
+      issuer: echoes-of-time
+      # spec 要求"一次登录长期有效"，默认 30 天
+      access-token-ttl: 30d
