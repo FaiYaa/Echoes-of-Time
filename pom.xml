@@ -30,9 +30,23 @@
         <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
     </properties>
 
+    <!-- 所有模块都要的东西放这里，子模块不必重复声明 -->
+    <dependencies>
+        <dependency>
+            <groupId>org.projectlombok</groupId>
+            <artifactId>lombok</artifactId>
+            <optional>true</optional>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
     <dependencyManagement>
         <dependencies>
-            <!-- 模块间互相引用时不必写版本号 -->
+            <!-- 让 echoes-web 引用 echoes-common 时不必写版本号 -->
             <dependency>
                 <groupId>com.echoes</groupId>
                 <artifactId>echoes-common</artifactId>

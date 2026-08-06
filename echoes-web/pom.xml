@@ -14,34 +14,27 @@
     <name>echoes-web</name>
     <description>后端业务模块：应用入口、配置、安全、业务接口</description>
 
+    <!--
+      web / validation / data-jpa / security 均由 echoes-common 间接带入，这里只声明 web 独有的部分。
+    -->
     <dependencies>
         <dependency>
             <groupId>com.echoes</groupId>
             <artifactId>echoes-common</artifactId>
         </dependency>
-        <dependency>
-            <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-web</artifactId>
-        </dependency>
+
+        <!-- 健康检查 -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-actuator</artifactId>
         </dependency>
-        <dependency>
-            <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-security</artifactId>
-        </dependency>
+        <!-- JWT 的签发与校验（JwtEncoder / JwtDecoder / oauth2ResourceServer） -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-oauth2-resource-server</artifactId>
         </dependency>
 
-        <dependency>
-            <groupId>org.projectlombok</groupId>
-            <artifactId>lombok</artifactId>
-            <optional>true</optional>
-        </dependency>
-
+        <!-- 数据库：Flyway 管表结构，PostgreSQL 驱动只在运行期需要 -->
         <dependency>
             <groupId>org.flywaydb</groupId>
             <artifactId>flyway-core</artifactId>
@@ -56,39 +49,15 @@
             <scope>runtime</scope>
         </dependency>
 
-        <!-- 本地开发时自动拉起 compose.yaml 里的 PostgreSQL -->
-        <dependency>
-            <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-docker-compose</artifactId>
-            <scope>runtime</scope>
-            <optional>true</optional>
-        </dependency>
-
-        <dependency>
-            <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-test</artifactId>
-            <scope>test</scope>
-        </dependency>
-        <!-- Boot 4 模块化后，@AutoConfigureMockMvc / @WebMvcTest 需要单独引入 -->
+        <!-- 测试：MockMvc 切片（Boot 4 起需单独引入）+ 集成测试用的真实 PostgreSQL 容器 -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-webmvc-test</artifactId>
             <scope>test</scope>
         </dependency>
         <dependency>
-            <groupId>org.springframework.security</groupId>
-            <artifactId>spring-security-test</artifactId>
-            <scope>test</scope>
-        </dependency>
-        <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-testcontainers</artifactId>
-            <scope>test</scope>
-        </dependency>
-        <!-- Testcontainers 2.x 的 artifactId 统一加了 testcontainers- 前缀 -->
-        <dependency>
-            <groupId>org.testcontainers</groupId>
-            <artifactId>testcontainers-junit-jupiter</artifactId>
             <scope>test</scope>
         </dependency>
         <dependency>

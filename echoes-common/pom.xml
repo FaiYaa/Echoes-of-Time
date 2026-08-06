@@ -14,6 +14,15 @@
     <name>echoes-common</name>
     <description>公共组件：统一响应、错误码、异常、校验、常量、JPA 基类</description>
 
+    <!--
+      这里放全工程共用的框架依赖，echoes-web 依赖本模块后即可间接获得，不必重复声明。
+      每个依赖对应本模块的一块能力：
+        starter-web        -> GlobalExceptionHandler(@RestControllerAdvice)、ApiResponse
+        starter-validation -> @Username 等自定义校验、校验异常处理
+        starter-data-jpa   -> BaseEntity、JpaAuditingConfig、PageResult
+        starter-security   -> 异常处理器要捕获 AuthenticationException / AccessDeniedException
+      lombok 与 spring-boot-starter-test 由父 POM 统一提供。
+    -->
     <dependencies>
         <dependency>
             <groupId>org.springframework.boot</groupId>
@@ -27,24 +36,10 @@
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-data-jpa</artifactId>
         </dependency>
-
-        <!-- 全局异常处理器需要引用 AuthenticationException / AccessDeniedException -->
-        <dependency>
-            <groupId>org.springframework.security</groupId>
-            <artifactId>spring-security-core</artifactId>
-        </dependency>
-
-        <dependency>
-            <groupId>org.projectlombok</groupId>
-            <artifactId>lombok</artifactId>
-            <optional>true</optional>
-        </dependency>
-
         <dependency>
             <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-test</artifactId>
-            <scope>test</scope>
+            <artifactId>spring-boot-starter-security</artifactId>
         </dependency>
     </dependencies>
-    <!-- 注意：common 是库模块，不能声明 spring-boot-maven-plugin，否则会被打成可执行 jar -->
+    <!-- common 是库模块，不能声明 spring-boot-maven-plugin，否则会被打成可执行 jar -->
 </project>

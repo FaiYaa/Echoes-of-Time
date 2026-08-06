@@ -6,9 +6,6 @@ spring:
     password: ${ECHOES_DB_PASSWORD}
   jpa:
     show-sql: false
-  docker:
-    compose:
-      enabled: false
 
 echoes:
   admin:
