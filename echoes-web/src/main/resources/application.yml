@@ -67,3 +67,7 @@ echoes:
       issuer: echoes-of-time
       # spec 要求"一次登录长期有效"，默认 30 天
       access-token-ttl: 30d
+  admin:
+    init-enabled: true
+    username: admin
+    password: ${ECHOES_ADMIN_PASSWORD:admin123456}
