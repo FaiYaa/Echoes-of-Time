@@ -1,0 +1,10 @@
+# 本地开发环境。数据库连接沿用 application.yml 中指向 compose.yaml 的 mock 值。
+spring:
+  jpa:
+    show-sql: true
+
+logging:
+  level:
+    com.echoes: DEBUG
+    org.hibernate.SQL: DEBUG
+    org.springframework.security: DEBUG

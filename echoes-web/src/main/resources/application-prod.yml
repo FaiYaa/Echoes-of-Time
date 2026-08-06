@@ -1,0 +1,23 @@
+# 生产环境。所有敏感值必须由环境变量注入，配置文件中不留任何真实凭据。
+spring:
+  datasource:
+    url: ${ECHOES_DB_URL}
+    username: ${ECHOES_DB_USERNAME}
+    password: ${ECHOES_DB_PASSWORD}
+  jpa:
+    show-sql: false
+  docker:
+    compose:
+      enabled: false
+
+echoes:
+  admin:
+    # 生产环境首次部署时临时置为 true 创建管理员，创建完请改回 false
+    init-enabled: false
+
+logging:
+  level:
+    root: INFO
+    com.echoes: INFO
+  file:
+    name: logs/echoes-of-time.log
