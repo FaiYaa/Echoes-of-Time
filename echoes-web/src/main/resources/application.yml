@@ -1,0 +1,14 @@
+spring:
+  application:
+    name: echoes-of-time
+
+server:
+  port: 8080
+  servlet:
+    encoding:
+      charset: UTF-8
+      force: true
+
+logging:
+  level:
+    com.echoes: DEBUG
