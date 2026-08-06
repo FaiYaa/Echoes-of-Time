@@ -3,16 +3,28 @@ package com.echoes.common.exception;
 import com.echoes.common.error.CommonErrorCode;
 import com.echoes.common.error.ErrorCode;
 import com.echoes.common.result.ApiResponse;
+import jakarta.validation.ConstraintViolationException;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.MessageSourceResolvable;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.validation.BindException;
+import org.springframework.validation.FieldError;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
+import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
+
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.stream.Collectors;
 
 /**
  * 全局异常拦截。
@@ -30,6 +42,47 @@ public class GlobalExceptionHandler {
         ErrorCode errorCode = ex.getErrorCode();
         log.warn("业务异常 code={} message={}", errorCode.getCode(), ex.getMessage());
         return build(errorCode, ex.getMessage());
+    }
+
+    /** @Valid/@Validated 校验 @RequestBody 或表单对象失败。 */
+    @ExceptionHandler({MethodArgumentNotValidException.class, BindException.class})
+    public ResponseEntity<ApiResponse<Map<String, String>>> handleBindException(BindException ex) {
+        Map<String, String> fieldErrors = ex.getBindingResult().getFieldErrors().stream()
+                .collect(Collectors.toMap(
+                        FieldError::getField,
+                        fieldError -> Objects.requireNonNullElse(fieldError.getDefaultMessage(), "参数不合法"),
+                        (first, second) -> first,
+                        LinkedHashMap::new));
+        log.warn("参数校验失败: {}", fieldErrors);
+        return ResponseEntity.status(CommonErrorCode.INVALID_PARAM.getHttpStatus())
+                .body(ApiResponse.fail(CommonErrorCode.INVALID_PARAM,
+                        CommonErrorCode.INVALID_PARAM.getMessage(), fieldErrors));
+    }
+
+    /** Controller 上标注 @Validated 后，@RequestParam / @PathVariable 校验失败。 */
+    @ExceptionHandler(HandlerMethodValidationException.class)
+    public ResponseEntity<ApiResponse<List<String>>> handleHandlerMethodValidation(
+            HandlerMethodValidationException ex) {
+        List<String> messages = ex.getAllErrors().stream()
+                .map(MessageSourceResolvable::getDefaultMessage)
+                .filter(Objects::nonNull)
+                .toList();
+        log.warn("方法参数校验失败: {}", messages);
+        return ResponseEntity.status(CommonErrorCode.INVALID_PARAM.getHttpStatus())
+                .body(ApiResponse.fail(CommonErrorCode.INVALID_PARAM,
+                        CommonErrorCode.INVALID_PARAM.getMessage(), messages));
+    }
+
+    /** Service 层 @Validated 校验失败。 */
+    @ExceptionHandler(ConstraintViolationException.class)
+    public ResponseEntity<ApiResponse<List<String>>> handleConstraintViolation(ConstraintViolationException ex) {
+        List<String> messages = ex.getConstraintViolations().stream()
+                .map(violation -> violation.getPropertyPath() + ": " + violation.getMessage())
+                .toList();
+        log.warn("约束校验失败: {}", messages);
+        return ResponseEntity.status(CommonErrorCode.INVALID_PARAM.getHttpStatus())
+                .body(ApiResponse.fail(CommonErrorCode.INVALID_PARAM,
+                        CommonErrorCode.INVALID_PARAM.getMessage(), messages));
     }
 
     /** 请求体 JSON 格式错误、缺少必填查询参数、路径变量类型不匹配。 */
