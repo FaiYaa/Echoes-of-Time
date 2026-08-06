@@ -1,0 +1,15 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: echoes-postgres
+    environment:
+      POSTGRES_DB: echoes_of_time
+      POSTGRES_USER: echoes
+      POSTGRES_PASSWORD: echoes_dev_password
+    ports:
+      - "5432:5432"
+    volumes:
+      - echoes-postgres-data:/var/lib/postgresql/data
+
+volumes:
+  echoes-postgres-data:
