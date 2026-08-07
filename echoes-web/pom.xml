@@ -34,10 +34,10 @@
             <artifactId>spring-boot-starter-oauth2-resource-server</artifactId>
         </dependency>
 
-        <!-- 数据库：Flyway 管表结构，PostgreSQL 驱动只在运行期需要 -->
+        <!-- 数据库：Flyway Starter 管表结构，PostgreSQL 驱动只在运行期需要 -->
         <dependency>
-            <groupId>org.flywaydb</groupId>
-            <artifactId>flyway-core</artifactId>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-flyway</artifactId>
         </dependency>
         <dependency>
             <groupId>org.flywaydb</groupId>

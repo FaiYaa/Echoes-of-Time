@@ -1,6 +1,7 @@
 package com.echoes.web.user;
 
 import com.echoes.common.exception.BusinessException;
+import com.echoes.web.error.UserErrorCode;
 import com.echoes.web.user.dto.UserProfile;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;

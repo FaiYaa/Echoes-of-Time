@@ -1,4 +1,4 @@
-package com.echoes.web.user;
+package com.echoes.web.error;
 
 import com.echoes.common.error.ErrorCode;
 import lombok.Getter;
