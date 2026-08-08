@@ -2,11 +2,15 @@ package com.echoes.web.media;
 
 import com.echoes.common.result.ApiResponse;
 import com.echoes.web.media.dto.MediaUploadResult;
+import com.echoes.web.media.dto.SyncCheckRequest;
+import com.echoes.web.media.dto.SyncCheckResponse;
 import com.echoes.web.security.CurrentUserId;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestPart;
@@ -22,6 +26,7 @@ import java.time.Instant;
 public class MediaController {
 
     private final MediaUploadService mediaUploadService;
+    private final MediaQueryService mediaQueryService;
 
     /**
      * 上传一份照片或视频，原图原样保存。
@@ -43,5 +48,17 @@ public class MediaController {
             @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant capturedAt,
             @RequestParam(value = "contentHash", required = false) String contentHash) {
         return ApiResponse.ok(mediaUploadService.upload(ownerId, file, poster, capturedAt, contentHash));
+    }
+
+    /**
+     * 查缺：客户端报上本机相册每一项的 SHA-256，服务端回答哪些还没备份。
+     *
+     * <p>App 每次启动调一次即可完成"补传 + 去重 + 续传剩余项"，服务端不保存同步会话状态。
+     * 用 POST 而不是 GET，是因为一次要提交几百个 64 字符的哈希，URL 装不下。
+     */
+    @PostMapping("/sync/check")
+    public ApiResponse<SyncCheckResponse> checkMissing(@CurrentUserId Long ownerId,
+                                                       @Valid @RequestBody SyncCheckRequest request) {
+        return ApiResponse.ok(mediaQueryService.findMissing(ownerId, request.hashes()));
     }
 }
