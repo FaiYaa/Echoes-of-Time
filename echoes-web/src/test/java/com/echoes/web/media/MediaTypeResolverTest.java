@@ -1,6 +1,9 @@
 package com.echoes.web.media;
 
 import com.echoes.common.exception.BusinessException;
+import com.echoes.web.domain.model.media.MediaKind;
+import com.echoes.web.domain.service.MediaTypeResolver;
+
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;

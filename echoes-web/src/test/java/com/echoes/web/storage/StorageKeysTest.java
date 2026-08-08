@@ -1,5 +1,7 @@
 package com.echoes.web.storage;
 
+import com.echoes.web.infrastructure.storage.StorageKeys;
+
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;

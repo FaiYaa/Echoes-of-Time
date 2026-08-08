@@ -1,6 +1,10 @@
 package com.echoes.web.user;
 
+import com.echoes.web.domain.model.user.UserAccount;
+import com.echoes.web.domain.model.user.UserRole;
+import com.echoes.web.domain.repository.UserAccountRepository;
 import com.echoes.web.support.DatabaseCleaner;
+
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;

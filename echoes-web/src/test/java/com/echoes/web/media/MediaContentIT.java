@@ -1,5 +1,7 @@
 package com.echoes.web.media;
 
+import com.echoes.web.domain.model.media.MediaItem;
+
 import com.jayway.jsonpath.JsonPath;
 import org.hamcrest.Matchers;
 import org.junit.jupiter.api.Test;

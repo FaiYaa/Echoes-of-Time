@@ -1,9 +1,11 @@
 package com.echoes.web.media;
 
+import com.echoes.web.domain.model.user.UserAccount;
+import com.echoes.web.domain.model.user.UserRole;
+import com.echoes.web.domain.repository.MediaItemRepository;
+import com.echoes.web.domain.repository.UserAccountRepository;
 import com.echoes.web.support.DatabaseCleaner;
-import com.echoes.web.user.UserAccount;
-import com.echoes.web.user.UserAccountRepository;
-import com.echoes.web.user.UserRole;
+
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;

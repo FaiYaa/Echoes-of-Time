@@ -1,5 +1,7 @@
 package com.echoes.web.media;
 
+import com.echoes.web.domain.model.media.MediaItem;
+
 import com.jayway.jsonpath.Configuration;
 import com.jayway.jsonpath.JsonPath;
 import com.jayway.jsonpath.Option;

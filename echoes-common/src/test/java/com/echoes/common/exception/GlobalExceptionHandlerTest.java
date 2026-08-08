@@ -1,6 +1,7 @@
 package com.echoes.common.exception;
 
 import com.echoes.common.error.CommonErrorCode;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.web.servlet.MockMvc;

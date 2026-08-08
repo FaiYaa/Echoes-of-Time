@@ -1,5 +1,7 @@
 package com.echoes.web.media;
 
+import com.echoes.web.domain.model.media.MediaConstants;
+
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;

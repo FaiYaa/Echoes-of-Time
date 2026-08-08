@@ -1,7 +1,11 @@
 package com.echoes.web.storage;
 
 import com.echoes.common.exception.BusinessException;
-import com.echoes.web.config.StorageProperties;
+import com.echoes.web.domain.model.media.StagedContent;
+import com.echoes.web.infrastructure.storage.LocalFileSystemMediaStorage;
+import com.echoes.web.infrastructure.storage.StorageKeys;
+import com.echoes.web.infrastructure.storage.StorageProperties;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;

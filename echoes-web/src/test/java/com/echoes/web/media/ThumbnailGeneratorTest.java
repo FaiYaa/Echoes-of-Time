@@ -1,15 +1,17 @@
 package com.echoes.web.media;
 
-import com.echoes.web.config.MediaProperties;
+import com.echoes.web.infrastructure.media.MediaProperties;
+import com.echoes.web.infrastructure.media.ThumbnailGenerator;
+
 import org.junit.jupiter.api.Test;
 import org.springframework.core.io.ByteArrayResource;
 
-import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.time.ZoneId;
 import java.util.Optional;
+import javax.imageio.ImageIO;
 
 import static org.assertj.core.api.Assertions.assertThat;
 

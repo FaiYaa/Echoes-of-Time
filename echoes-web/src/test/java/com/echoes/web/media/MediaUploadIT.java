@@ -1,5 +1,8 @@
 package com.echoes.web.media;
 
+import com.echoes.web.domain.model.media.CapturedAtSource;
+import com.echoes.web.domain.model.media.MediaItem;
+
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockMultipartFile;

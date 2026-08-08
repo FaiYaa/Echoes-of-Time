@@ -1,6 +1,7 @@
 package com.echoes.common.exception;
 
 import com.echoes.common.error.ErrorCode;
+
 import lombok.Getter;
 
 /**

@@ -1,7 +1,10 @@
 package com.echoes.web.security;
 
 import com.echoes.common.constants.SecurityConstants;
-import com.echoes.web.user.UserRole;
+import com.echoes.web.domain.model.user.UserRole;
+import com.echoes.web.infrastructure.security.JwtTokenService;
+import com.echoes.web.infrastructure.security.SecurityUser;
+
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;

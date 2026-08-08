@@ -1,6 +1,7 @@
 package com.echoes.common.result;
 
 import com.echoes.common.error.CommonErrorCode;
+
 import org.junit.jupiter.api.Test;
 
 import java.util.Map;

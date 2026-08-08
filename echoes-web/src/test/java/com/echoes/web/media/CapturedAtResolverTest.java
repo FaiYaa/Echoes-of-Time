@@ -1,5 +1,8 @@
 package com.echoes.web.media;
 
+import com.echoes.web.domain.model.media.CapturedAtSource;
+import com.echoes.web.domain.service.CapturedAtResolver;
+
 import org.junit.jupiter.api.Test;
 
 import java.time.Duration;
