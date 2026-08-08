@@ -19,6 +19,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 
 @SpringBootTest
 class MediaUploadTicketRepositoryIT {
@@ -74,6 +75,8 @@ class MediaUploadTicketRepositoryIT {
 
     @Test
     void 同一存储与对象键重复保存应走更新而不是插入第二行() {
+        // 先查出旧行再改字段回存——这本来就是 JPA 按 id 更新的基本行为，跟仓储有没有
+        // 做幂等无关，所以这一步只是搭场景，不是本用例真正要守住的断言。
         MediaUploadTicket first = mediaUploadTicketRepository.save(
                 ticket("local", "originals/1/a.jpg", UploadTicketStatus.PENDING, Instant.now().plus(1, ChronoUnit.HOURS)));
 
@@ -88,6 +91,30 @@ class MediaUploadTicketRepositoryIT {
                 .orElseThrow();
         assertThat(found.getId()).isEqualTo(first.getId());
         assertThat(found.getStatus()).isEqualTo(UploadTicketStatus.COMMITTED);
+    }
+
+    @Test
+    void 客户端弱网重试应带来全新无id实体但仍应被当成同一票据更新() {
+        // 真实场景：POST /api/media/uploads 每次都 new 一个不带 id 的 MediaUploadTicket。
+        // 重试时同一 (provider, objectKey) 会以第二个、同样不带 id 的实体再次 save，
+        // 如果仓储只是 jpaRepository.save(ticket) 透传，这里会撞 uk_media_upload_ticket_object
+        // 抛 DataIntegrityViolationException——那就是客户端一重试上传接口就 500。
+        Instant firstExpiry = Instant.now().plus(1, ChronoUnit.HOURS).truncatedTo(ChronoUnit.MILLIS);
+        Instant retryExpiry = Instant.now().plus(2, ChronoUnit.HOURS).truncatedTo(ChronoUnit.MILLIS);
+
+        mediaUploadTicketRepository.save(
+                ticket("local", "originals/1/retry.jpg", UploadTicketStatus.PENDING, firstExpiry));
+
+        MediaUploadTicket retry = ticket("local", "originals/1/retry.jpg", UploadTicketStatus.COMMITTED, retryExpiry);
+        assertThat(retry.getId()).isNull();
+        assertThatCode(() -> mediaUploadTicketRepository.save(retry)).doesNotThrowAnyException();
+
+        assertThat(mediaUploadTicketRepository.count()).isEqualTo(1);
+        MediaUploadTicket found = mediaUploadTicketRepository
+                .findByStorageProviderAndObjectKey("local", "originals/1/retry.jpg")
+                .orElseThrow();
+        assertThat(found.getStatus()).isEqualTo(UploadTicketStatus.COMMITTED);
+        assertThat(found.getExpiresAt()).isEqualTo(retryExpiry);
     }
 
     @Test

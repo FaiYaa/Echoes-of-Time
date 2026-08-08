@@ -100,7 +100,7 @@ public class MediaUploadService {
                                   Instant clientCapturedAt, MediaTypeResolver.ResolvedMediaType resolved,
                                   StagedContent staged, String storageKey) {
         MediaMetadata metadata = mediaMetadataExtractor.extract(mediaStorage.load(storageKey));
-        String thumbnailKey = buildThumbnail(ownerId, poster, staged, storageKey);
+        String posterKey = buildThumbnail(ownerId, poster, staged, storageKey);
 
         CapturedAtResolver.Resolved capturedAt =
                 CapturedAtResolver.resolve(clientCapturedAt, metadata.getCapturedAt(), Instant.now());
@@ -119,8 +119,8 @@ public class MediaUploadService {
         item.setCapturedAtSource(capturedAt.getSource());
         item.setStorageKey(storageKey);
         item.setStorageProvider(LOCAL_STORAGE_PROVIDER);
-        item.setPosterKey(thumbnailKey);
-        item.setPosterProvider(thumbnailKey != null ? LOCAL_STORAGE_PROVIDER : null);
+        item.setPosterKey(posterKey);
+        item.setPosterProvider(posterKey != null ? LOCAL_STORAGE_PROVIDER : null);
 
         try {
             return MediaItemView.from(mediaItemRepository.saveAndFlush(item));
