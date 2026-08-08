@@ -132,4 +132,27 @@ class AuthControllerIT {
                 .andExpect(jsonPath("$.data.id").value(expectedId))
                 .andExpect(jsonPath("$.data.nickname").value("妈妈"));
     }
+
+    @Test
+    void 已登录时退出应成功() throws Exception {
+        MvcResult loginResult = mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"username":"family_mom","password":"secret123"}
+                                """))
+                .andExpect(status().isOk())
+                .andReturn();
+        String token = JsonPath.read(loginResult.getResponse().getContentAsString(), "$.data.accessToken");
+
+        mockMvc.perform(post("/api/auth/logout").header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true));
+    }
+
+    @Test
+    void 未登录时退出应返回401() throws Exception {
+        mockMvc.perform(post("/api/auth/logout"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("COMMON_0401"));
+    }
 }
