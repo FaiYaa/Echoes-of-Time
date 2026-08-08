@@ -43,6 +43,13 @@ public final class CapturedAtResolver {
                 && candidate.isBefore(upperBound);
     }
 
-    public record Resolved(Instant capturedAt, CapturedAtSource source) {
+    @lombok.Data
+    @lombok.NoArgsConstructor
+    @lombok.AllArgsConstructor
+    public static class Resolved {
+
+        private Instant capturedAt;
+
+        private CapturedAtSource source;
     }
 }

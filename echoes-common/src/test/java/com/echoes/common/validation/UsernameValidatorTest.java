@@ -27,7 +27,12 @@ class UsernameValidatorTest {
         factory.close();
     }
 
-    record Form(@Username String username) {
+    @lombok.Data
+    @lombok.AllArgsConstructor
+    static class Form {
+
+        @Username
+        private String username;
     }
 
     @ParameterizedTest

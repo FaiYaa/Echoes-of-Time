@@ -15,10 +15,10 @@ class PageResultTest {
         PageResult<String> result = PageResult.of(
                 new PageImpl<>(List.of("a", "b"), PageRequest.of(1, 2), 7));
 
-        assertThat(result.items()).containsExactly("a", "b");
-        assertThat(result.total()).isEqualTo(7);
-        assertThat(result.page()).isEqualTo(1);
-        assertThat(result.size()).isEqualTo(2);
+        assertThat(result.getItems()).containsExactly("a", "b");
+        assertThat(result.getTotal()).isEqualTo(7);
+        assertThat(result.getPage()).isEqualTo(1);
+        assertThat(result.getSize()).isEqualTo(2);
     }
 
     @Test
@@ -26,7 +26,7 @@ class PageResultTest {
         PageResult<String> result = PageResult.of(
                 new PageImpl<>(List.of(), PageRequest.of(0, 20), 0));
 
-        assertThat(result.items()).isEmpty();
-        assertThat(result.total()).isZero();
+        assertThat(result.getItems()).isEmpty();
+        assertThat(result.getTotal()).isZero();
     }
 }

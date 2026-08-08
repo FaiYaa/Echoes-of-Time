@@ -27,18 +27,18 @@ public class AdminAccountInitializer implements ApplicationRunner {
     @Override
     @Transactional
     public void run(ApplicationArguments args) {
-        if (userAccountRepository.existsByUsername(adminProperties.username())) {
-            log.info("管理员账号 [{}] 已存在，跳过初始化", adminProperties.username());
+        if (userAccountRepository.existsByUsername(adminProperties.getUsername())) {
+            log.info("管理员账号 [{}] 已存在，跳过初始化", adminProperties.getUsername());
             return;
         }
 
         UserAccount admin = new UserAccount();
-        admin.setUsername(adminProperties.username());
-        admin.setPassword(passwordEncoder.encode(adminProperties.password()));
+        admin.setUsername(adminProperties.getUsername());
+        admin.setPassword(passwordEncoder.encode(adminProperties.getPassword()));
         admin.setNickname("管理员");
         admin.setRole(UserRole.ADMIN);
         userAccountRepository.save(admin);
 
-        log.warn("已创建初始管理员账号 [{}]，请尽快修改初始密码", adminProperties.username());
+        log.warn("已创建初始管理员账号 [{}]，请尽快修改初始密码", adminProperties.getUsername());
     }
 }

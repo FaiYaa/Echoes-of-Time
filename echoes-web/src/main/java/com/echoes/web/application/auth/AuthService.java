@@ -25,13 +25,13 @@ public class AuthService {
     private final AccessTokenIssuer accessTokenIssuer;
 
     public LoginResponse login(LoginRequest request) {
-        AuthenticatedUser user = credentialAuthenticator.authenticate(request.username(), request.password());
+        AuthenticatedUser user = credentialAuthenticator.authenticate(request.getUsername(), request.getPassword());
         IssuedAccessToken token = accessTokenIssuer.issue(user);
 
         return new LoginResponse(
-                token.value(),
-                token.type(),
-                token.expiresInSeconds(),
-                new UserProfile(user.id(), user.username(), user.nickname(), user.role().name()));
+                token.getValue(),
+                token.getType(),
+                token.getExpiresInSeconds(),
+                new UserProfile(user.getId(), user.getUsername(), user.getNickname(), user.getRole().name()));
     }
 }

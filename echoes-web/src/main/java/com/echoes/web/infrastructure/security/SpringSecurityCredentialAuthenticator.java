@@ -34,6 +34,6 @@ public class SpringSecurityCredentialAuthenticator implements CredentialAuthenti
         }
 
         SecurityUser user = (SecurityUser) authentication.getPrincipal();
-        return new AuthenticatedUser(user.id(), user.username(), user.nickname(), user.role());
+        return new AuthenticatedUser(user.getId(), user.getUsername(), user.getNickname(), user.getRole());
     }
 }

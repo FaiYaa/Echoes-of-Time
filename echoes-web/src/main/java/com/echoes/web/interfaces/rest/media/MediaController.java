@@ -64,7 +64,7 @@ public class MediaController {
     @PostMapping("/sync/check")
     public ApiResponse<SyncCheckResponse> checkMissing(@CurrentUserId Long ownerId,
                                                        @Valid @RequestBody SyncCheckRequest request) {
-        return ApiResponse.ok(mediaQueryService.findMissing(ownerId, request.hashes()));
+        return ApiResponse.ok(mediaQueryService.findMissing(ownerId, request.getHashes()));
     }
 
     /**

@@ -2,7 +2,6 @@ package com.echoes.web.domain.service;
 
 import com.echoes.common.exception.BusinessException;
 import com.echoes.web.domain.model.media.MediaKind;
-import com.echoes.web.domain.service.MediaTypeResolver;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -27,14 +26,14 @@ class MediaTypeResolverTest {
     void 应按扩展名识别类型且大小写不敏感(String filename, String kind, String contentType, String extension) {
         MediaTypeResolver.ResolvedMediaType resolved = MediaTypeResolver.resolve(filename);
 
-        assertThat(resolved.kind()).isEqualTo(MediaKind.valueOf(kind));
-        assertThat(resolved.contentType()).isEqualTo(contentType);
-        assertThat(resolved.extension()).isEqualTo(extension);
+        assertThat(resolved.getKind()).isEqualTo(MediaKind.valueOf(kind));
+        assertThat(resolved.getContentType()).isEqualTo(contentType);
+        assertThat(resolved.getExtension()).isEqualTo(extension);
     }
 
     @Test
     void 扩展名应统一转成小写以保证同一内容只有一个存储键() {
-        assertThat(MediaTypeResolver.resolve("A.JPG").extension()).isEqualTo("jpg");
+        assertThat(MediaTypeResolver.resolve("A.JPG").getExtension()).isEqualTo("jpg");
     }
 
     @ParameterizedTest
@@ -49,6 +48,6 @@ class MediaTypeResolverTest {
 
     @Test
     void 带路径的文件名应只取最后一段() {
-        assertThat(MediaTypeResolver.resolve("DCIM/100APPLE/IMG_0004.jpg").extension()).isEqualTo("jpg");
+        assertThat(MediaTypeResolver.resolve("DCIM/100APPLE/IMG_0004.jpg").getExtension()).isEqualTo("jpg");
     }
 }

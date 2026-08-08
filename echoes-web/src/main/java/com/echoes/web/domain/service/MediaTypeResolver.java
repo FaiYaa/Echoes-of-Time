@@ -63,11 +63,19 @@ public final class MediaTypeResolver {
         return Map.entry(extension, new ResolvedMediaType(MediaKind.VIDEO, contentType, extension));
     }
 
-    /**
-     * @param kind        大类
-     * @param contentType 回传给客户端的 MIME 类型
-     * @param extension   小写扩展名，参与存储键的生成
-     */
-    public record ResolvedMediaType(MediaKind kind, String contentType, String extension) {
+    /** 识别结果。 */
+    @lombok.Data
+    @lombok.NoArgsConstructor
+    @lombok.AllArgsConstructor
+    public static class ResolvedMediaType {
+
+        /** 大类。 */
+        private MediaKind kind;
+
+        /** 回传给客户端的 MIME 类型。 */
+        private String contentType;
+
+        /** 小写扩展名，参与存储键的生成。 */
+        private String extension;
     }
 }

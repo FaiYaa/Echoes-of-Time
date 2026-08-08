@@ -1,7 +1,6 @@
 package com.echoes.web.domain.service;
 
 import com.echoes.web.domain.model.media.CapturedAtSource;
-import com.echoes.web.domain.service.CapturedAtResolver;
 
 import org.junit.jupiter.api.Test;
 
@@ -21,8 +20,8 @@ class CapturedAtResolverTest {
         CapturedAtResolver.Resolved resolved =
                 CapturedAtResolver.resolve(CLIENT_TIME, EXIF_TIME, UPLOADED_AT);
 
-        assertThat(resolved.capturedAt()).isEqualTo(CLIENT_TIME);
-        assertThat(resolved.source()).isEqualTo(CapturedAtSource.CLIENT);
+        assertThat(resolved.getCapturedAt()).isEqualTo(CLIENT_TIME);
+        assertThat(resolved.getSource()).isEqualTo(CapturedAtSource.CLIENT);
     }
 
     @Test
@@ -30,8 +29,8 @@ class CapturedAtResolverTest {
         CapturedAtResolver.Resolved resolved =
                 CapturedAtResolver.resolve(null, EXIF_TIME, UPLOADED_AT);
 
-        assertThat(resolved.capturedAt()).isEqualTo(EXIF_TIME);
-        assertThat(resolved.source()).isEqualTo(CapturedAtSource.EXIF);
+        assertThat(resolved.getCapturedAt()).isEqualTo(EXIF_TIME);
+        assertThat(resolved.getSource()).isEqualTo(CapturedAtSource.EXIF);
     }
 
     @Test
@@ -39,8 +38,8 @@ class CapturedAtResolverTest {
         CapturedAtResolver.Resolved resolved =
                 CapturedAtResolver.resolve(null, null, UPLOADED_AT);
 
-        assertThat(resolved.capturedAt()).isEqualTo(UPLOADED_AT);
-        assertThat(resolved.source()).isEqualTo(CapturedAtSource.FALLBACK);
+        assertThat(resolved.getCapturedAt()).isEqualTo(UPLOADED_AT);
+        assertThat(resolved.getSource()).isEqualTo(CapturedAtSource.FALLBACK);
     }
 
     @Test
@@ -50,8 +49,8 @@ class CapturedAtResolverTest {
         CapturedAtResolver.Resolved resolved =
                 CapturedAtResolver.resolve(absurdFuture, EXIF_TIME, UPLOADED_AT);
 
-        assertThat(resolved.capturedAt()).isEqualTo(EXIF_TIME);
-        assertThat(resolved.source()).isEqualTo(CapturedAtSource.EXIF);
+        assertThat(resolved.getCapturedAt()).isEqualTo(EXIF_TIME);
+        assertThat(resolved.getSource()).isEqualTo(CapturedAtSource.EXIF);
     }
 
     @Test
@@ -61,8 +60,8 @@ class CapturedAtResolverTest {
         CapturedAtResolver.Resolved resolved =
                 CapturedAtResolver.resolve(slightlyAhead, null, UPLOADED_AT);
 
-        assertThat(resolved.capturedAt()).isEqualTo(slightlyAhead);
-        assertThat(resolved.source()).isEqualTo(CapturedAtSource.CLIENT);
+        assertThat(resolved.getCapturedAt()).isEqualTo(slightlyAhead);
+        assertThat(resolved.getSource()).isEqualTo(CapturedAtSource.CLIENT);
     }
 
     @Test
@@ -72,8 +71,8 @@ class CapturedAtResolverTest {
         CapturedAtResolver.Resolved resolved =
                 CapturedAtResolver.resolve(prehistoric, null, UPLOADED_AT);
 
-        assertThat(resolved.capturedAt()).isEqualTo(UPLOADED_AT);
-        assertThat(resolved.source()).isEqualTo(CapturedAtSource.FALLBACK);
+        assertThat(resolved.getCapturedAt()).isEqualTo(UPLOADED_AT);
+        assertThat(resolved.getSource()).isEqualTo(CapturedAtSource.FALLBACK);
     }
 
     @Test
@@ -84,7 +83,7 @@ class CapturedAtResolverTest {
         CapturedAtResolver.Resolved resolved =
                 CapturedAtResolver.resolve(absurdFuture, prehistoric, UPLOADED_AT);
 
-        assertThat(resolved.capturedAt()).isEqualTo(UPLOADED_AT);
-        assertThat(resolved.source()).isEqualTo(CapturedAtSource.FALLBACK);
+        assertThat(resolved.getCapturedAt()).isEqualTo(UPLOADED_AT);
+        assertThat(resolved.getSource()).isEqualTo(CapturedAtSource.FALLBACK);
     }
 }

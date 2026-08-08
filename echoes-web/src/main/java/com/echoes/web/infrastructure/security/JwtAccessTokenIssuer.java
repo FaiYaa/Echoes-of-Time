@@ -29,17 +29,17 @@ public class JwtAccessTokenIssuer implements AccessTokenIssuer {
     public IssuedAccessToken issue(AuthenticatedUser user) {
         Instant now = Instant.now();
         JwtClaimsSet claims = JwtClaimsSet.builder()
-                .issuer(jwtProperties.issuer())
-                .subject(user.username())
+                .issuer(jwtProperties.getIssuer())
+                .subject(user.getUsername())
                 .issuedAt(now)
-                .expiresAt(now.plus(jwtProperties.accessTokenTtl()))
-                .claim(SecurityConstants.ROLE_CLAIM, SecurityConstants.ROLE_PREFIX + user.role().name())
-                .claim(SecurityConstants.USER_ID_CLAIM, user.id())
+                .expiresAt(now.plus(jwtProperties.getAccessTokenTtl()))
+                .claim(SecurityConstants.ROLE_CLAIM, SecurityConstants.ROLE_PREFIX + user.getRole().name())
+                .claim(SecurityConstants.USER_ID_CLAIM, user.getId())
                 .build();
 
         return new IssuedAccessToken(
                 jwtEncoder.encode(JwtEncoderParameters.from(claims)).getTokenValue(),
                 SecurityConstants.TOKEN_TYPE,
-                jwtProperties.accessTokenTtl().toSeconds());
+                jwtProperties.getAccessTokenTtl().toSeconds());
     }
 }

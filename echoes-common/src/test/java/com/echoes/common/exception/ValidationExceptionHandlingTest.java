@@ -52,7 +52,15 @@ class ValidationExceptionHandlingTest {
                 .andExpect(status().isOk());
     }
 
-    record ProbeForm(@Username String username, @NotBlank(message = "昵称不能为空") String nickname) {
+    @lombok.Data
+    @lombok.NoArgsConstructor
+    static class ProbeForm {
+
+        @Username
+        private String username;
+
+        @NotBlank(message = "昵称不能为空")
+        private String nickname;
     }
 
     @RestController
@@ -60,7 +68,7 @@ class ValidationExceptionHandlingTest {
 
         @PostMapping("/probe/validate")
         String validate(@Valid @RequestBody ProbeForm form) {
-            return form.nickname();
+            return form.getNickname();
         }
     }
 }

@@ -2,9 +2,6 @@ package com.echoes.web.infrastructure.storage;
 
 import com.echoes.common.exception.BusinessException;
 import com.echoes.web.domain.model.media.StagedContent;
-import com.echoes.web.infrastructure.storage.LocalFileSystemMediaStorage;
-import com.echoes.web.infrastructure.storage.StorageKeys;
-import com.echoes.web.infrastructure.storage.StorageProperties;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -48,8 +45,8 @@ class LocalFileSystemMediaStorageTest {
     void 暂存时应算出内容的SHA256与字节数() {
         StagedContent staged = storage.stage(new ByteArrayResource("echoes".getBytes(StandardCharsets.UTF_8)));
 
-        assertThat(staged.size()).isEqualTo(6);
-        assertThat(staged.sha256Hex()).hasSize(64).isEqualTo(ECHOES_SHA256);
+        assertThat(staged.getSize()).isEqualTo(6);
+        assertThat(staged.getSha256Hex()).hasSize(64).isEqualTo(ECHOES_SHA256);
     }
 
     @Test

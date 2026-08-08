@@ -2,11 +2,25 @@ package com.echoes.web.application.auth.dto;
 
 import com.echoes.web.application.user.dto.UserProfile;
 
-/**
- * @param accessToken 访问令牌
- * @param tokenType   固定为 Bearer，客户端按 {@code Authorization: Bearer <token>} 携带
- * @param expiresIn   有效期（秒）
- * @param user        当前用户信息，省去客户端登录后再查一次
- */
-public record LoginResponse(String accessToken, String tokenType, long expiresIn, UserProfile user) {
+import lombok.AllArgsConstructor;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+/** 登录结果。 */
+@Data
+@NoArgsConstructor
+@AllArgsConstructor
+public class LoginResponse {
+
+    /** 访问令牌。 */
+    private String accessToken;
+
+    /** 令牌类型，客户端按 {@code Authorization: Bearer <token>} 携带。 */
+    private String tokenType;
+
+    /** 有效期秒数。 */
+    private long expiresIn;
+
+    /** 登录者本人的信息，省去客户端再调一次 /api/users/me。 */
+    private UserProfile user;
 }

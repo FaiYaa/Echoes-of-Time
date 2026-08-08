@@ -4,7 +4,6 @@ import com.echoes.common.exception.BusinessException;
 import com.echoes.web.domain.error.StorageErrorCode;
 import com.echoes.web.domain.model.media.StagedContent;
 import com.echoes.web.domain.port.MediaStorage;
-import com.echoes.web.infrastructure.storage.StorageProperties;
 
 import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
@@ -67,8 +66,8 @@ public class LocalFileSystemMediaStorage implements MediaStorage {
 
     @Override
     public String promoteOriginal(StagedContent staged, Long ownerId, String extension) {
-        String storageKey = StorageKeys.original(ownerId, staged.sha256Hex(), extension);
-        Path source = resolve(staged.stagingKey());
+        String storageKey = StorageKeys.original(ownerId, staged.getSha256Hex(), extension);
+        Path source = resolve(staged.getStagingKey());
         Path target = resolve(storageKey);
         try {
             Files.createDirectories(target.getParent());
@@ -82,10 +81,10 @@ public class LocalFileSystemMediaStorage implements MediaStorage {
     @Override
     public void discard(StagedContent staged) {
         try {
-            Files.deleteIfExists(resolve(staged.stagingKey()));
+            Files.deleteIfExists(resolve(staged.getStagingKey()));
         } catch (IOException ex) {
             // 暂存文件残留不影响正确性，记日志即可，不要让上传因此失败
-            log.warn("清理暂存文件失败: {}", staged.stagingKey(), ex);
+            log.warn("清理暂存文件失败: {}", staged.getStagingKey(), ex);
         }
     }
 
@@ -127,7 +126,7 @@ public class LocalFileSystemMediaStorage implements MediaStorage {
     }
 
     private Path root() {
-        return storageProperties.root().toAbsolutePath().normalize();
+        return storageProperties.getRoot().toAbsolutePath().normalize();
     }
 
     private MessageDigest newDigest() {

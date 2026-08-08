@@ -3,6 +3,10 @@ package com.echoes.web.domain.model.media;
 import com.echoes.common.exception.BusinessException;
 import com.echoes.web.domain.error.MediaErrorCode;
 
+import lombok.AllArgsConstructor;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Base64;
@@ -16,10 +20,17 @@ import java.util.Base64;
  * <p>时间按毫秒编码；入库时 {@code capturedAt} 也已截断到毫秒，两边精度一致，
  * 不会因为数据库的微秒精度导致锚点错位。
  */
-public record MediaCursor(Instant capturedAt, Long id) {
+@Data
+@NoArgsConstructor
+@AllArgsConstructor
+public class MediaCursor {
 
     private static final String SEPARATOR = ":";
     private static final int PART_COUNT = 2;
+
+    private Instant capturedAt;
+
+    private Long id;
 
     public String encode() {
         String raw = capturedAt.toEpochMilli() + SEPARATOR + id;

@@ -3,7 +3,6 @@ package com.echoes.web.interfaces.rest.support;
 import com.echoes.common.constants.SecurityConstants;
 import com.echoes.common.error.CommonErrorCode;
 import com.echoes.common.exception.BusinessException;
-import com.echoes.web.interfaces.rest.support.CurrentUserId;
 
 import org.springframework.core.MethodParameter;
 import org.springframework.security.core.Authentication;

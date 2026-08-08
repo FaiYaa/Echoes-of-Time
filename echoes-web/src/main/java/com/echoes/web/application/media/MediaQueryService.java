@@ -38,7 +38,7 @@ public class MediaQueryService {
         List<MediaItem> rows;
         if (StringUtils.hasText(cursor)) {
             MediaCursor anchor = MediaCursor.decode(cursor);
-            rows = mediaItemRepository.findAfterCursor(ownerId, anchor.capturedAt(), anchor.id(), limit);
+            rows = mediaItemRepository.findAfterCursor(ownerId, anchor.getCapturedAt(), anchor.getId(), limit);
         } else {
             rows = mediaItemRepository.findFirstPage(ownerId, limit);
         }

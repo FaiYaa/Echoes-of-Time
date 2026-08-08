@@ -22,7 +22,7 @@ public class JwtConfig {
 
     @Bean
     SecretKey jwtSecretKey(JwtProperties jwtProperties) {
-        byte[] keyBytes = jwtProperties.secret().getBytes(StandardCharsets.UTF_8);
+        byte[] keyBytes = jwtProperties.getSecret().getBytes(StandardCharsets.UTF_8);
         Assert.isTrue(keyBytes.length >= MIN_SECRET_BYTES,
                 "echoes.security.jwt.secret 至少需要 " + MIN_SECRET_BYTES + " 字节（HS256 要求）");
         return new SecretKeySpec(keyBytes, HMAC_ALGORITHM);

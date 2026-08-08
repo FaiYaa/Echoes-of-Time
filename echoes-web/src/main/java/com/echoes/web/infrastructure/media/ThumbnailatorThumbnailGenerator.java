@@ -2,8 +2,6 @@ package com.echoes.web.infrastructure.media;
 
 import com.echoes.web.domain.port.ThumbnailGenerator;
 
-import com.echoes.web.infrastructure.media.MediaProperties;
-
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import net.coobird.thumbnailator.Thumbnails;
@@ -39,10 +37,10 @@ public class ThumbnailatorThumbnailGenerator implements ThumbnailGenerator {
         try (InputStream in = source.getInputStream()) {
             ByteArrayOutputStream out = new ByteArrayOutputStream();
             Thumbnails.of(in)
-                    .size(mediaProperties.thumbnailMaxEdge(), mediaProperties.thumbnailMaxEdge())
+                    .size(mediaProperties.getThumbnailMaxEdge(), mediaProperties.getThumbnailMaxEdge())
                     .keepAspectRatio(true)
                     .outputFormat(OUTPUT_FORMAT)
-                    .outputQuality(mediaProperties.thumbnailQuality())
+                    .outputQuality(mediaProperties.getThumbnailQuality())
                     .toOutputStream(out);
             return Optional.of(out.toByteArray());
         } catch (Exception ex) {

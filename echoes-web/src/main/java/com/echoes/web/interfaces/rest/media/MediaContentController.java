@@ -59,15 +59,15 @@ public class MediaContentController {
      */
     private ResponseEntity<Resource> respond(MediaContent content) {
         ContentDisposition disposition = ContentDisposition.inline()
-                .filename(content.filename(), StandardCharsets.UTF_8)
+                .filename(content.getFilename(), StandardCharsets.UTF_8)
                 .build();
         return ResponseEntity.ok()
-                .contentType(MediaType.parseMediaType(content.contentType()))
+                .contentType(MediaType.parseMediaType(content.getContentType()))
                 .header(HttpHeaders.CONTENT_DISPOSITION, disposition.toString())
                 .header(HttpHeaders.ACCEPT_RANGES, "bytes")
-                .eTag("\"" + content.etag() + "\"")
+                .eTag("\"" + content.getEtag() + "\"")
                 // private：私人照片绝不能被中间代理缓存；immutable：内容寻址下内容永不改变
                 .cacheControl(CacheControl.maxAge(CACHE_TTL).cachePrivate().immutable())
-                .body(content.resource());
+                .body(content.getResource());
     }
 }

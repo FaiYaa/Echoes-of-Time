@@ -47,14 +47,14 @@ public class UserService {
      */
     @Transactional
     public UserProfile createAccount(CreateUserRequest request) {
-        if (userAccountRepository.existsByUsername(request.username())) {
+        if (userAccountRepository.existsByUsername(request.getUsername())) {
             throw new BusinessException(UserErrorCode.USERNAME_ALREADY_EXISTS);
         }
 
         UserAccount account = new UserAccount();
-        account.setUsername(request.username());
-        account.setPassword(passwordEncoder.encode(request.password()));
-        account.setNickname(StringUtils.hasText(request.nickname()) ? request.nickname() : request.username());
+        account.setUsername(request.getUsername());
+        account.setPassword(passwordEncoder.encode(request.getPassword()));
+        account.setNickname(StringUtils.hasText(request.getNickname()) ? request.getNickname() : request.getUsername());
         account.setRole(UserRole.USER);
         UserAccount saved = userAccountRepository.save(account);
 

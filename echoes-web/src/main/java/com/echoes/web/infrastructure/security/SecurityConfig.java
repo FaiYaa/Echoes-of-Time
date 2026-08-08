@@ -1,8 +1,6 @@
 package com.echoes.web.infrastructure.security;
 
 import com.echoes.common.constants.SecurityConstants;
-import com.echoes.web.infrastructure.security.RestAccessDeniedHandler;
-import com.echoes.web.infrastructure.security.RestAuthenticationEntryPoint;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;

@@ -1,9 +1,7 @@
 package com.echoes.web.infrastructure.media;
 
-import com.echoes.web.domain.port.MediaMetadataExtractor;
-
 import com.echoes.web.domain.model.media.MediaMetadata;
-import com.echoes.web.infrastructure.media.MediaProperties;
+import com.echoes.web.domain.port.MediaMetadataExtractor;
 
 import com.drew.imaging.ImageMetadataReader;
 import com.drew.metadata.Directory;
@@ -46,7 +44,7 @@ public class ExifMediaMetadataExtractor implements MediaMetadataExtractor {
             return new MediaMetadata(readCapturedAt(metadata), readWidth(metadata), readHeight(metadata));
         } catch (Exception ex) {
             log.debug("读取媒体元数据失败，按无元数据处理: {}", ex.toString());
-            return MediaMetadata.EMPTY;
+            return MediaMetadata.empty();
         }
     }
 
@@ -54,7 +52,7 @@ public class ExifMediaMetadataExtractor implements MediaMetadataExtractor {
     private Instant readCapturedAt(Metadata metadata) {
         ExifSubIFDDirectory exif = metadata.getFirstDirectoryOfType(ExifSubIFDDirectory.class);
         if (exif != null) {
-            Date original = exif.getDateOriginal(TimeZone.getTimeZone(mediaProperties.exifFallbackZone()));
+            Date original = exif.getDateOriginal(TimeZone.getTimeZone(mediaProperties.getExifFallbackZone()));
             if (original != null) {
                 return original.toInstant();
             }
@@ -86,11 +84,11 @@ public class ExifMediaMetadataExtractor implements MediaMetadataExtractor {
     /** 按顺序找第一个能读出正整数的 tag。 */
     private Integer firstInt(Metadata metadata, List<TagRef> candidates) {
         for (TagRef candidate : candidates) {
-            Directory directory = metadata.getFirstDirectoryOfType(candidate.directoryType());
-            if (directory == null || !directory.containsTag(candidate.tag())) {
+            Directory directory = metadata.getFirstDirectoryOfType(candidate.getDirectoryType());
+            if (directory == null || !directory.containsTag(candidate.getTag())) {
                 continue;
             }
-            Integer value = directory.getInteger(candidate.tag());
+            Integer value = directory.getInteger(candidate.getTag());
             if (value != null && value > 0) {
                 return value;
             }
@@ -98,6 +96,12 @@ public class ExifMediaMetadataExtractor implements MediaMetadataExtractor {
         return null;
     }
 
-    private record TagRef(Class<? extends Directory> directoryType, int tag) {
+    @lombok.Data
+    @lombok.AllArgsConstructor
+    private static class TagRef {
+
+        private Class<? extends Directory> directoryType;
+
+        private int tag;
     }
 }
