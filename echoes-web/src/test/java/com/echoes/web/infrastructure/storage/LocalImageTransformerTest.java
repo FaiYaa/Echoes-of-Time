@@ -11,6 +11,7 @@ import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -25,6 +26,13 @@ class LocalImageTransformerTest {
         Path p = dir.resolve(name);
         Files.write(p, bytes);
         return p;
+    }
+
+    /** 匹配 LocalImageTransformer 用 {@code Files.createTempFile(..., ".derived-", ".tmp")} 建的临时文件。 */
+    private long leftoverTempFileCount() throws IOException {
+        try (Stream<Path> files = Files.list(dir)) {
+            return files.filter(p -> p.getFileName().toString().startsWith(".derived-")).count();
+        }
     }
 
     @Test
@@ -57,6 +65,7 @@ class LocalImageTransformerTest {
 
         assertThat(transformer.transform(source, target, new ImageTransform(512))).isFalse();
         assertThat(Files.exists(target)).isFalse();
+        assertThat(leftoverTempFileCount()).isZero();
     }
 
     @Test
