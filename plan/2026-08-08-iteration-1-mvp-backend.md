@@ -23,7 +23,26 @@
 
 **Architecture:** 在现有 `echoes-web` 中新增两个包：`storage/`（跨 feature 的存储基础设施，接口 `MediaStorage` + 本地文件系统实现，内容寻址、暂存-转正两阶段写入）与 `media/`（相册业务 feature，Controller/Service/Repository/Entity/DTO/ErrorCode 同处一包）。上传走一次流式读取：边写暂存文件边算 SHA-256，按 `(owner_id, content_hash)` 唯一约束做幂等去重，命中即直接返回已有记录。缩略图在上传请求内同步生成（Thumbnailator）；客户端可随原文件带一张封面帧 `poster`，服务端一旦收到 `poster` 就一律用它生成缩略图——这同时解决了视频封面与 iPhone HEIC 原图 Java 无法解码的问题。网格用 keyset（游标）分页而非 offset 分页，保证补传插入历史数据时翻页不重不漏。
 
-**Tech Stack:** Spring Boot 4.1.0 · Java 21 · Spring Data JPA + Flyway · PostgreSQL 17 · Spring Security 7（oauth2-resource-server / HMAC JWT）· metadata-extractor 2.19.0（EXIF / MP4 元数据）· Thumbnailator 0.4.20（缩略图）· JUnit 5 + Testcontainers
+**Tech Stack:** Spring Boot 4.1.0 · Java 21 · Spring Data JPA + Flyway · PostgreSQL 16 · Spring Security 7（oauth2-resource-server / HMAC JWT）· metadata-extractor 2.19.0（EXIF / MP4 元数据）· Thumbnailator 0.4.20（缩略图）· JUnit 5
+
+## 执行环境（已实测确认）
+
+| 项 | 实际情况 |
+|----|----------|
+| Java | 21.0.11 LTS ✅ |
+| Maven | 3.8.9 ✅（工程带 wrapper，一律用 `.\mvnw.cmd`） |
+| git | ✅ 当前分支 `demo`（不是 main，可直接开发） |
+| PostgreSQL | **16**，跑在 WSL(Ubuntu-24.04) 里的 Docker 容器 `postgres` 中，映射 `127.0.0.1:5432`，账号 `postgres/postgres`。Windows 侧 `localhost:5432` 可直连 ✅ |
+| Docker | ❌ **Windows 侧不可用**（WSL 内的 docker 守护进程只有 root 能访问，未暴露给 Windows） |
+| 现有数据库 | 只有 `postgres`，`echoes_of_time` 不存在 |
+
+**这直接推翻了工程原有的测试策略**：仓库里现存 4 个 `*IT` 都靠 Testcontainers 拉起容器（`EchoesOfTimeApplicationIT`、`AuthControllerIT`、`JwtTokenServiceIT`、`UserAccountRepositoryIT`），在这台机器上**一个都跑不起来**。所以本 plan 新增 **Task 0**，先把测试基建切到本机真实 PostgreSQL，再开始写业务——否则后面每个 Task 的"跑测试确认通过"都无从谈起。
+
+## 执行状态
+
+- 计划已批准，环境已实测（见上表），执行从 **Task 0** 开始，按 0 → 11 顺序推进。
+- 工作分支：`demo`（非 main，可直接提交）。
+- **待办遗留项**：`spec/01-iteration-1-mvp.md` 有一处未提交的误改——标题被粘成 `# 01 · 迭代一 PRD —— MVP：私人相册闭环[..](..)`。这是文档误操作，不影响实现；执行过程中不动它，由用户决定是否 `git checkout -- spec/01-iteration-1-mvp.md` 还原。
 
 ---
 
@@ -37,7 +56,9 @@
 - **错误处理**：只抛 `BusinessException(XxxErrorCode.YYY)`，不在 Controller 里 try-catch，不手写 `ResponseEntity` 返回错误。
 - **错误码分配**：`AUTH_1xxx`（已用）、`USER_2xxx`（已用）、`STORAGE_3xxx`（本次新增）、`MEDIA_4xxx`（本次新增）。枚举实现 `ErrorCode`，定义在**自己的包**里。
 - **表结构只由 Flyway 改**：新增 `db/migration/V{n}__xxx.sql`，不改已提交的迁移脚本，`ddl-auto` 保持 `validate`。
-- **测试分层**：不依赖外部环境的用 `*Test`（surefire，`mvn test`）；需要数据库/容器的用 `*IT`（failsafe，`mvn verify`）。**新写的测试必须先跑失败再实现**。
+- **测试分层**：不依赖外部环境的用 `*Test`（surefire，`mvn test`）；需要数据库的用 `*IT`（failsafe，`mvn verify`）。**新写的测试必须先跑失败再实现**。
+- **`*IT` 跑在本机真实 PostgreSQL 的 `echoes_of_time_test` 库上**（Task 0 建立），不使用 Testcontainers。因此：IT 之间共享同一个库，**绝不允许开启并行测试执行**（failsafe 默认串行，不要去改）；每个 IT 必须在 `@BeforeEach` 里把自己要用的表 `deleteAll()`，不能依赖上一个测试留下的数据。
+- **新写的 `*IT` 一律不加 `@Import(TestcontainersConfiguration.class)`**——那个类在 Task 0 里已被删除。数据源来自 `echoes-web/src/test/resources/application.yml`，自动生效，无需任何注解。
 - **代码风格**：不可变数据用 `record`（DTO、配置属性、值对象）；实体用 Lombok `@Getter/@Setter` 并继承 `BaseEntity`；工具类 `final` + 私有构造器；不写"以后可能用得上"的扩展点。
 - **注释与用户可见文案用中文，标识符用英文**；测试方法名沿用现有工程的中文命名风格。
 - **每个 Task 结束必须 `git commit`**，Conventional Commits（`feat:` / `refactor:` / `test:` / `docs:` / `chore:`）。
@@ -118,13 +139,22 @@ echoes-web/src/test/java/com/echoes/web/
 │   ├── MediaQueryIT.java
 │   ├── MediaItemRepositoryIT.java
 │   └── MediaContentIT.java
-├── storage/LocalFileSystemMediaStorageTest.java   # 新增（@TempDir，不需要容器）
-└── user/UserAdminIT.java                          # 新增
+├── storage/LocalFileSystemMediaStorageTest.java   # 新增（@TempDir，不碰数据库）
+├── storage/StorageKeysTest.java                   # 新增
+├── user/UserAdminIT.java                          # 新增
+├── TestcontainersConfiguration.java             → 删除（Task 0）
+├── TestEchoesOfTimeApplication.java             → 删除（Task 0）
+└── {EchoesOfTimeApplicationIT, auth/AuthControllerIT,
+     security/JwtTokenServiceIT, user/UserAccountRepositoryIT}.java
+                                               → 去掉 @Import(TestcontainersConfiguration.class)（Task 0）
+
+echoes-web/src/test/resources/application.yml    # 新增（Task 0）：*IT 的数据源指向 echoes_of_time_test
 
 pom.xml                                      → 新增 metadata-extractor / thumbnailator 版本属性
-echoes-web/pom.xml                           → 引入上述两个依赖
+echoes-web/pom.xml                           → 引入上述两个依赖；移除 2 个 testcontainers 依赖
+compose.yaml                                 → 对齐 PostgreSQL 16 与 postgres/postgres
 .gitignore                                   → 忽略本地存储目录 data/
-README.md                                    → 补接口表、配置项、新约定
+README.md                                    → 接口表、配置项、启动方式、测试策略、新约定
 ```
 
 **分包原则**（沿用并明确化现有约定）：`storage/` 是**跨 feature 的基础设施**，和 `security/`、`config/` 同级；`media/` 是**业务 feature**，Controller / Service / Repository / Entity / DTO / ErrorCode / 工具类全部同处一包，将来做共享相册就是新增 `album/` 包，不动 `media/`。**feature 内部专用的常量放 feature 包**（`MediaConstants`），只有跨 feature 复用的才进 `echoes-common/constants`——这是对 README 第 10 条约定的细化，Task 10 会把它写进 README。
@@ -146,7 +176,261 @@ README.md                                    → 补接口表、配置项、新�
 | GET | `/api/media/{id}/thumbnail` | 登录 | 缩略图 JPEG | 10 |
 | GET | `/api/media/{id}/original` | 登录 | 原文件，支持 Range（视频拖拽） | 10 |
 
-**Task 顺序**：1 存储抽象 → 2 类型/时间解析 → 3 元数据与缩略图 → 4 当前用户身份 → 5 账号管理 → 6 实体与仓储 → 7 上传 → 8 查缺 → 9 列表 → 10 内容读取与退出 → 11 文档与端到端验证。
+**Task 顺序**：**0 环境适配（必须最先做）** → 1 存储抽象 → 2 类型/时间解析 → 3 元数据与缩略图 → 4 当前用户身份 → 5 账号管理 → 6 实体与仓储 → 7 上传 → 8 查缺 → 9 列表 → 10 内容读取与退出 → 11 文档与端到端验证。
+
+---
+
+## Task 0: 把测试基建从 Testcontainers 切到本机 PostgreSQL
+
+**Files:**
+- Create: `echoes-web/src/test/resources/application.yml`
+- Delete: `echoes-web/src/test/java/com/echoes/web/TestcontainersConfiguration.java`
+- Delete: `echoes-web/src/test/java/com/echoes/web/TestEchoesOfTimeApplication.java`
+- Modify: `echoes-web/pom.xml`（移除 2 个 testcontainers 依赖）
+- Modify: `echoes-web/src/main/resources/application.yml`（数据源改为本机 PG，全部可用环境变量覆盖）
+- Modify: `compose.yaml`（对齐到 PostgreSQL 16 与 postgres/postgres）
+- Modify: `echoes-web/src/test/java/com/echoes/web/EchoesOfTimeApplicationIT.java`
+- Modify: `echoes-web/src/test/java/com/echoes/web/auth/AuthControllerIT.java`
+- Modify: `echoes-web/src/test/java/com/echoes/web/security/JwtTokenServiceIT.java`
+- Modify: `echoes-web/src/test/java/com/echoes/web/user/UserAccountRepositoryIT.java`
+
+**Interfaces:**
+- Consumes: 无（这是全新的第一个 Task）
+- Produces（后续每个 Task 的测试都依赖它）：
+  - 数据库 `echoes_of_time`（开发运行）与 `echoes_of_time_test`（集成测试）
+  - 测试类路径下的数据源配置，`*IT` **无需任何注解**即可连库
+  - 干净的 `.\mvnw.cmd clean verify` 基线
+
+**设计说明（实现者必读）**：
+
+工程原本用 Testcontainers 跑集成测试，思路没错——真实 PostgreSQL 上跑测试能避免 H2 方言差异。但这台机器的 Docker 只存在于 WSL 内部、且只有 root 能访问，Windows 侧的 Maven 构建**够不着它**。留着一条永远跑不通的路径，等于让 `mvn verify` 永久性失败，后面每个 Task 的 TDD 循环都无法验证。所以直接切到本机已经在跑的那个 PostgreSQL。
+
+**测试库必须独立于开发库**：所有 `*IT` 都会在 `@BeforeEach` 里 `deleteAll()`。如果测试指向开发库，你在本地上传的照片会在每次 `mvn verify` 时被清空。两个库都由 Flyway 自动建表，不需要手写 DDL。
+
+**主配置的数据源改成 `${ENV:默认值}` 形式**：默认值正好是这台机器的实际配置，开箱即用；生产环境仍然靠 `application-prod.yml` 里的必填环境变量，不受影响。
+
+`compose.yaml` 保留但对齐版本与账号——它现在的作用是"给一台没有自己 PG 的机器用"，而不是这台机器上要跑的东西。它和已在运行的容器都占 5432，**两者不能同时起**，README 里要写清楚。
+
+- [ ] **Step 1: 建两个数据库**
+
+```powershell
+wsl.exe -d Ubuntu-24.04 -u root bash -lc "docker exec postgres psql -U postgres -c 'CREATE DATABASE echoes_of_time;' -c 'CREATE DATABASE echoes_of_time_test;'"
+```
+
+Expected: 输出两行 `CREATE DATABASE`。
+
+验证：
+
+```powershell
+wsl.exe -d Ubuntu-24.04 -u root bash -lc "docker exec postgres psql -U postgres -tAc \"select datname from pg_database where datname like 'echoes%' order by 1\""
+```
+
+Expected: 输出 `echoes_of_time` 与 `echoes_of_time_test` 两行。
+
+- [ ] **Step 2: 写测试专用数据源配置**
+
+`echoes-web/src/test/resources/application.yml`：
+
+```yaml
+# 集成测试（*IT）专用配置，只在测试类路径下生效。
+#
+# 本工程不使用 Testcontainers（本机 Docker 未暴露给 Windows），*IT 直接跑在真实的
+# PostgreSQL 上。测试库与开发库必须分开——每个 IT 都会 deleteAll() 清表。
+spring:
+  datasource:
+    url: ${ECHOES_TEST_DB_URL:jdbc:postgresql://localhost:5432/echoes_of_time_test}
+    username: ${ECHOES_TEST_DB_USERNAME:postgres}
+    password: ${ECHOES_TEST_DB_PASSWORD:postgres}
+  jpa:
+    show-sql: false
+
+# 测试里不要自动建管理员，各 IT 自己准备需要的账号
+echoes:
+  admin:
+    init-enabled: false
+
+logging:
+  level:
+    com.echoes: INFO
+    org.hibernate.SQL: WARN
+```
+
+- [ ] **Step 3: 删掉 Testcontainers 相关的类与依赖**
+
+```powershell
+git rm echoes-web/src/test/java/com/echoes/web/TestcontainersConfiguration.java
+git rm echoes-web/src/test/java/com/echoes/web/TestEchoesOfTimeApplication.java
+```
+
+在 `echoes-web/pom.xml` 中删除这两段依赖（**保留** `spring-boot-starter-webmvc-test`，MockMvc 还要用）：
+
+```xml
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-testcontainers</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.testcontainers</groupId>
+            <artifactId>testcontainers-postgresql</artifactId>
+            <scope>test</scope>
+        </dependency>
+```
+
+并把上方那条注释改成：
+
+```xml
+        <!-- 测试：MockMvc 切片（Boot 4 起需单独引入）。集成测试直接跑在本机 PostgreSQL 上，
+             数据源见 src/test/resources/application.yml -->
+```
+
+- [ ] **Step 4: 改掉 4 个现存 IT 的容器依赖**
+
+四个文件都做同样两件事：**删掉 `@Import(TestcontainersConfiguration.class)` 这一行**，以及 `import org.springframework.context.annotation.Import;`（若该文件没有别的 `@Import` 用法）。
+
+`echoes-web/src/test/java/com/echoes/web/EchoesOfTimeApplicationIT.java` 改成：
+
+```java
+package com.echoes.web;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.boot.test.context.SpringBootTest;
+
+@SpringBootTest
+class EchoesOfTimeApplicationIT {
+
+    @Test
+    void contextLoads() {
+        // Spring 容器能连上数据库并正常启动即通过
+    }
+}
+```
+
+`echoes-web/src/test/java/com/echoes/web/user/UserAccountRepositoryIT.java` 改成：
+
+```java
+package com.echoes.web.user;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+@SpringBootTest
+class UserAccountRepositoryIT {
+
+    @Autowired
+    private UserAccountRepository userAccountRepository;
+
+    @BeforeEach
+    void setUp() {
+        // 测试库是共享的，每个用例先把自己要用的表清干净，不依赖上一个测试的残留
+        userAccountRepository.deleteAll();
+    }
+
+    @Test
+    void 保存后应能按用户名查出并自动填充审计字段() {
+        UserAccount account = new UserAccount();
+        account.setUsername("echoes_user");
+        account.setPassword("encoded-password");
+        account.setNickname("小回声");
+        account.setRole(UserRole.USER);
+
+        UserAccount saved = userAccountRepository.saveAndFlush(account);
+
+        assertThat(saved.getId()).isNotNull();
+        assertThat(saved.getCreatedAt()).isNotNull();
+        assertThat(saved.getUpdatedAt()).isNotNull();
+
+        assertThat(userAccountRepository.findByUsername("echoes_user"))
+                .isPresent()
+                .get()
+                .satisfies(found -> {
+                    assertThat(found.getNickname()).isEqualTo("小回声");
+                    assertThat(found.getRole()).isEqualTo(UserRole.USER);
+                    assertThat(found.isEnabled()).isTrue();
+                });
+    }
+
+    @Test
+    void 用户名不存在时existsBy应返回false() {
+        assertThat(userAccountRepository.existsByUsername("not_exists")).isFalse();
+    }
+}
+```
+
+`JwtTokenServiceIT.java`：删掉 `@Import(TestcontainersConfiguration.class)`、`import org.springframework.context.annotation.Import;` 和 `import com.echoes.web.TestcontainersConfiguration;`，其余不动。
+
+`AuthControllerIT.java`：删掉 `@Import(TestcontainersConfiguration.class)`、`import org.springframework.context.annotation.Import;` 和 `import com.echoes.web.TestcontainersConfiguration;`。`@TestPropertySource(properties = "echoes.admin.init-enabled=false")` 可以保留（与测试配置一致，留着更明确），其余不动。
+
+- [ ] **Step 5: 主配置的数据源改为可覆盖并指向本机 PG**
+
+`echoes-web/src/main/resources/application.yml`，把 `datasource` 段改成：
+
+```yaml
+  datasource:
+    # 默认值对应本机 WSL 里的 PostgreSQL 容器；生产环境由 application-prod.yml 用必填环境变量覆盖
+    url: ${ECHOES_DB_URL:jdbc:postgresql://localhost:5432/echoes_of_time}
+    username: ${ECHOES_DB_USERNAME:postgres}
+    password: ${ECHOES_DB_PASSWORD:postgres}
+    driver-class-name: org.postgresql.Driver
+    hikari:
+      maximum-pool-size: 10
+      minimum-idle: 2
+      connection-timeout: 30000
+```
+
+- [ ] **Step 6: 对齐 compose.yaml**
+
+`compose.yaml` 改成（版本与账号和本机实际一致，避免"照着 README 起一个和现实不一样的库"）：
+
+```yaml
+# 仅供没有自己 PostgreSQL 的机器使用。
+# 注意：它和本机已在运行的 postgres 容器都占用 5432，两者不能同时启动。
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: echoes-postgres
+    environment:
+      POSTGRES_DB: echoes_of_time
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5432:5432"
+    volumes:
+      - echoes-postgres-data:/var/lib/postgresql/data
+
+volumes:
+  echoes-postgres-data:
+```
+
+- [ ] **Step 7: 跑全量构建，确认新基线是绿的**
+
+```powershell
+.\mvnw.cmd clean install -DskipTests
+.\mvnw.cmd clean verify
+```
+
+Expected: `BUILD SUCCESS`。4 个 IT 全部通过（此前它们在这台机器上一个都跑不起来）。Flyway 会在 `echoes_of_time_test` 里自动建出 `user_account` 表与 `flyway_schema_history`。
+
+验证表确实建出来了：
+
+```powershell
+wsl.exe -d Ubuntu-24.04 -u root bash -lc "docker exec postgres psql -U postgres -d echoes_of_time_test -tAc '\dt'"
+```
+
+Expected: 列出 `flyway_schema_history` 与 `user_account`。
+
+**若 `verify` 失败**：先看是不是连不上库（`Connection refused`）——确认 WSL 里的 postgres 容器在跑（`wsl.exe -d Ubuntu-24.04 -u root bash -lc "docker ps"`）。**不要**绕过失败继续往下做 Task 1，整个 plan 的验证链都建立在这一步之上。
+
+- [ ] **Step 8: 提交**
+
+```powershell
+git add echoes-web/pom.xml echoes-web/src compose.yaml
+git commit -m "chore(test): 集成测试改用本机 PostgreSQL，移除不可用的 Testcontainers"
+```
 
 ---
 
@@ -1823,7 +2107,7 @@ public class UserController {
 .\mvnw.cmd -pl echoes-web verify
 ```
 
-Expected: `BUILD SUCCESS`；`JwtTokenServiceIT`、`AuthControllerIT`（含新增的两个用例）全绿。需要 Docker 在运行。
+Expected: `BUILD SUCCESS`；`JwtTokenServiceIT`、`AuthControllerIT`（含新增的两个用例）全绿。需要 WSL 里的 PostgreSQL 容器在运行。
 
 - [ ] **Step 9: 提交**
 
@@ -1868,17 +2152,14 @@ spec 明确"**管理员创建账号，无公开注册**"（00 决策 7）。所�
 ```java
 package com.echoes.web.user;
 
-import com.echoes.web.TestcontainersConfiguration;
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
@@ -1890,8 +2171,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @SpringBootTest
 @AutoConfigureMockMvc
-@Import(TestcontainersConfiguration.class)
-@TestPropertySource(properties = "echoes.admin.init-enabled=false")
 class UserAdminIT {
 
     @Autowired
@@ -2322,15 +2601,12 @@ class MediaCursorTest {
 ```java
 package com.echoes.web.media;
 
-import com.echoes.web.TestcontainersConfiguration;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Limit;
-import org.springframework.test.context.TestPropertySource;
 
 import java.time.Instant;
 import java.util.List;
@@ -2339,8 +2615,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @SpringBootTest
-@Import(TestcontainersConfiguration.class)
-@TestPropertySource(properties = "echoes.admin.init-enabled=false")
 class MediaItemRepositoryIT {
 
     private static final Long OWNER = 1L;
@@ -2776,7 +3050,6 @@ git commit -m "feat(media): 新增 media_item 表、实体与游标分页仓储"
 ```java
 package com.echoes.web.media;
 
-import com.echoes.web.TestcontainersConfiguration;
 import com.echoes.web.user.UserAccount;
 import com.echoes.web.user.UserAccountRepository;
 import com.echoes.web.user.UserRole;
@@ -2785,7 +3058,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -2801,16 +3073,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * media 集成测试的共同基类。
  *
  * <p>所有 media IT 用**完全相同**的 {@code @TestPropertySource}，这样 Spring 只会建一份
- * 应用上下文、Testcontainers 只会起一个 PostgreSQL，整套 IT 跑得快很多。
- * 新增 media IT 时请一律继承本类，不要自己另写一套注解。
+ * 应用上下文，整套 IT 跑得快很多。新增 media IT 时请一律继承本类，不要自己另写一套注解。
+ *
+ * <p>数据库来自 {@code src/test/resources/application.yml} 指向的 echoes_of_time_test，
+ * 由所有 IT 共享，所以 {@link #resetData()} 每次都要把表清干净。
  */
 @SpringBootTest
 @AutoConfigureMockMvc
-@Import(TestcontainersConfiguration.class)
-@TestPropertySource(properties = {
-        "echoes.admin.init-enabled=false",
-        "echoes.storage.root=${java.io.tmpdir}/echoes-of-time-test/media"
-})
+@TestPropertySource(properties = "echoes.storage.root=${java.io.tmpdir}/echoes-of-time-test/media")
 abstract class MediaIntegrationTestSupport {
 
     protected static final String MOM = "family_mom";
@@ -4428,6 +4698,62 @@ git commit -m "feat(media): 新增缩略图与原图读取接口（支持 Range 
 `echoes-web` 内部：`config/`、`security/`、`storage/` 是跨 feature 的基础设施；`auth/`、`user/`、`media/` 是业务 feature，一个 feature 的 Controller / Service / Repository / Entity / DTO / ErrorCode 全部放在同一个包里。新增业务就是新增一个 feature 包，不动其他地方。
 ```
 
+- [ ] **Step 2b: 修正 README 中已被 Task 0 推翻的部分**
+
+Task 0 换掉了测试基建，README 里三处已经过时，必须一并改掉，否则会把人带进坑里。
+
+「技术栈」一行：`PostgreSQL 17` → `PostgreSQL 16`。
+
+「本地启动」整节替换为：
+
+```markdown
+## 本地启动
+
+需要一个 PostgreSQL 16（或更高），并建好两个库：
+
+```sql
+CREATE DATABASE echoes_of_time;       -- 应用运行
+CREATE DATABASE echoes_of_time_test;  -- 集成测试（会被反复清空，务必与上面分开）
+```
+
+表结构由 Flyway 自动建，不需要手写 DDL。
+
+默认连接是 `localhost:5432`、账号 `postgres/postgres`，可用 `ECHOES_DB_URL` / `ECHOES_DB_USERNAME` / `ECHOES_DB_PASSWORD` 覆盖。
+
+```bash
+# 多模块项目：首次运行需先把 echoes-common 装进本地仓库
+./mvnw install -DskipTests
+./mvnw -pl echoes-web spring-boot:run
+```
+
+没有现成 PostgreSQL 的机器可以用仓库里的 `compose.yaml` 起一个（`docker compose up -d`）；已经有 PG 在 5432 上跑的话不要起它，会撞端口。
+
+默认端口 `8080`，初始管理员账号 `admin` / `admin123456`（首次启动自动创建，请尽快修改）。
+```
+
+「跑测试」整节替换为：
+
+```markdown
+## 跑测试
+
+```bash
+./mvnw test      # 单元测试，不依赖外部环境
+./mvnw verify    # 额外跑 *IT 集成测试，需要 echoes_of_time_test 库可连
+```
+
+**测试分层约定**：不依赖外部环境的用 `*Test` 命名（surefire 执行）；需要数据库的用 `*IT` 命名（failsafe 在 `verify` 阶段执行）。这样 `mvn test` 在任何机器上都能跑通。
+
+集成测试跑在**真实的 PostgreSQL** 上（连接见 `echoes-web/src/test/resources/application.yml`），不用 Testcontainers——真实数据库能避免 H2 的方言差异，而 Testcontainers 需要构建机能直接访问 Docker 守护进程，这一点在 WSL 里跑 Docker 的 Windows 开发机上并不成立。
+
+因为所有 IT 共享同一个测试库：**不要开启并行测试执行**，并且每个 IT 都要在 `@BeforeEach` 里把自己用到的表清空。
+```
+
+最后，「Spring Boot 4 注意事项」里关于 Testcontainers 的那一条已经不适用，删掉：
+
+```markdown
+- Testcontainers 2.x 的 artifactId 统一加了 `testcontainers-` 前缀（`testcontainers-postgresql`、`testcontainers-junit-jupiter`）。
+```
+
 - [ ] **Step 3: 把 plan 归档进项目**
 
 创建 `plan/2026-08-08-iteration-1-mvp-backend.md`，内容为本文档全文，与已有的 `plan/2026-08-06-springboot-project-init.md` 并列。
@@ -4439,10 +4765,12 @@ Expected: `BUILD SUCCESS`，三个模块的 surefire 与 failsafe 全绿。把�
 
 - [ ] **Step 5: 端到端手工验证（用真机照片，覆盖自动化测试覆盖不到的 EXIF 路径）**
 
-先起服务：
+先起服务（PostgreSQL 已经在 WSL 里跑着，不需要 `docker compose`）：
 
 ```powershell
-docker compose up -d
+# 确认数据库在跑
+wsl.exe -d Ubuntu-24.04 -u root bash -lc "docker ps --format '{{.Names}} {{.Status}}'"
+
 .\mvnw.cmd install -DskipTests
 .\mvnw.cmd -pl echoes-web spring-boot:run
 ```
@@ -4469,8 +4797,8 @@ curl.exe -s -X POST http://localhost:8080/api/media/sync/check -H "Authorization
 # 5) 上传（故意不传 capturedAt，验证服务端能从 EXIF 读出拍摄时间）
 curl.exe -s -X POST http://localhost:8080/api/media -H "Authorization: Bearer $mom" -F "file=@$photo" -F "contentHash=$hash"
 #    ✅ 期望：deduplicated=false；capturedAt 是照片真实的拍摄日期而不是今天
-#    ✅ 用 psql 核对来源：SELECT original_filename, captured_at, captured_at_source FROM media_item;
-#       captured_at_source 应为 EXIF
+#    ✅ 核对来源（captured_at_source 应为 EXIF）：
+#       wsl.exe -d Ubuntu-24.04 -u root bash -lc "docker exec postgres psql -U postgres -d echoes_of_time -c 'SELECT original_filename, captured_at, captured_at_source FROM media_item'"
 
 # 6) 再查一次缺
 curl.exe -s -X POST http://localhost:8080/api/media/sync/check -H "Authorization: Bearer $mom" -H "Content-Type: application/json" -d "{\"hashes\":[\"$hash\"]}"
@@ -4520,7 +4848,7 @@ curl.exe -s "http://localhost:8080/api/media/$id/original" -H "Authorization: Be
 
 ```powershell
 # Ctrl+C 停掉 spring-boot:run
-docker compose down
+# PostgreSQL 是你本机常驻的容器，不要停它
 Remove-Item downloaded.jpg, thumb.jpg, range.txt -ErrorAction SilentlyContinue
 ```
 
