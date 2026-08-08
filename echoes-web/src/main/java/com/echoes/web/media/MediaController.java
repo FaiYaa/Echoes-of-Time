@@ -1,0 +1,47 @@
+package com.echoes.web.media;
+
+import com.echoes.common.result.ApiResponse;
+import com.echoes.web.media.dto.MediaUploadResult;
+import com.echoes.web.security.CurrentUserId;
+import lombok.RequiredArgsConstructor;
+import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.MediaType;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RequestPart;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
+
+import java.time.Instant;
+
+/** 相册的 JSON 接口。二进制内容读取在 {@code MediaContentController}。 */
+@RestController
+@RequestMapping("/api/media")
+@RequiredArgsConstructor
+public class MediaController {
+
+    private final MediaUploadService mediaUploadService;
+
+    /**
+     * 上传一份照片或视频，原图原样保存。
+     *
+     * <p><b>幂等</b>：同一用户重复上传同一份内容不会产生第二条记录，返回值的
+     * {@code deduplicated} 会是 true。客户端中断后重传整项是完全安全的。
+     *
+     * @param file        原文件，必填
+     * @param poster      封面帧，可选。视频必须提供，HEIC 强烈建议提供，否则不会有缩略图
+     * @param capturedAt  客户端读到的拍摄时刻（ISO-8601，如 {@code 2019-05-01T08:30:00Z}），可选但强烈建议
+     * @param contentHash 客户端算的 SHA-256，可选；提供后服务端会核对，能挡住传输过程中损坏的文件
+     */
+    @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ApiResponse<MediaUploadResult> upload(
+            @CurrentUserId Long ownerId,
+            @RequestPart("file") MultipartFile file,
+            @RequestPart(value = "poster", required = false) MultipartFile poster,
+            @RequestParam(value = "capturedAt", required = false)
+            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant capturedAt,
+            @RequestParam(value = "contentHash", required = false) String contentHash) {
+        return ApiResponse.ok(mediaUploadService.upload(ownerId, file, poster, capturedAt, contentHash));
+    }
+}
