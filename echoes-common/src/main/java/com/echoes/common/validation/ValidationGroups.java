@@ -6,9 +6,17 @@ package com.echoes.common.validation;
  * <p>同一个 DTO 在新增与修改场景下校验规则往往不同（例如新增时 id 必须为空、
  * 修改时 id 必填）。用法：
  * <pre>
- * record AlbumForm(
- *     &#64;Null(groups = Create.class) &#64;NotNull(groups = Update.class) Long id,
- *     &#64;NotBlank String name) {}
+ * &#64;Data
+ * &#64;NoArgsConstructor
+ * &#64;AllArgsConstructor
+ * public class AlbumForm {
+ *     &#64;Null(groups = Create.class)
+ *     &#64;NotNull(groups = Update.class)
+ *     private Long id;
+ *
+ *     &#64;NotBlank
+ *     private String name;
+ * }
  *
  * &#64;PostMapping
  * void create(&#64;Validated(Create.class) &#64;RequestBody AlbumForm form) { ... }

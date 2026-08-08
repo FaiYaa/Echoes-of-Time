@@ -143,17 +143,18 @@ CREATE DATABASE echoes_of_time_test;  -- 集成测试（会被反复清空，务
 ## 写新业务时的约定
 
 1. **新增 feature**：按上面的「定位规则」在四层里各建一个 `<feature>` 子包，**不要**把 Controller / Service / Entity 堆在同一个包里。写完跑 `mvn test`，`ArchitectureTest` 会告诉你有没有放错。
-2. **错误处理**：抛 `BusinessException(YourErrorCode.XXX)`，不要手写 `ResponseEntity` 返回错误，不要在 Controller 里 try-catch。
-3. **错误码**：在 `domain/error/` 下定义枚举实现 `ErrorCode`，编码用 `模块前缀_四位数字`。已用：`AUTH_1xxx`、`USER_2xxx`、`STORAGE_3xxx`、`MEDIA_4xxx`。
-4. **参数校验**：DTO 上加 Jakarta Validation 注解，Controller 上加 `@Valid`；复杂规则写自定义注解（参考 `@Username`）；新增/修改规则不同时用 `ValidationGroups`。
-5. **返回值**：Controller 直接返回 `ApiResponse.ok(data)`，分页返回 `PageResult.of(page)`；无限滚动列表参考 `MediaPage` 的游标分页。
-6. **实体**：继承 `BaseEntity`，主键与审计时间自动具备。
-7. **改表结构**：新增 `db/migration/V{n}__xxx.sql`，**不要**改已提交的迁移脚本，也不要开 `ddl-auto: update`。
-8. **公开接口**：把路径加进 `SecurityConstants.PUBLIC_PATHS`，不要改 `SecurityConfig`。
-9. **接口权限**：方法上加 `@PreAuthorize("hasRole('ADMIN')")`（方法级安全已开启）。
-10. **当前登录用户**：Controller 参数写 `@CurrentUserId Long userId`，值来自 JWT 的 `uid` claim，不查库。**每个按用户隔离的查询都必须带这个条件**；查不到自己的资源统一返回 404 而不是 403，避免泄漏资源存在性。
-11. **常量放置**：领域约束常量放 `domain/model/<feature>/`（如 `MediaConstants`）；跨 feature 复用的才放 `com.echoes.common.constants`。
-12. **访问外部世界**：一律经由 `domain/port/` 下的端口接口，不要在应用层直接依赖 `infrastructure`。存媒体文件用 `MediaStorage`，**存储路径怎么拼是存储实现的内部事务**——端口收语义参数、返回它自己决定的存储键，调用方只负责把键存进实体。换存储实现（迭代四的扩容）只需再写一个 `MediaStorage` 实现。
+2. **数据类一律用 Lombok，禁止 `record`**：DTO、值对象、配置属性统一 `@Data + @NoArgsConstructor + @AllArgsConstructor`，访问器一律 `getXxx()` / boolean 的 `isXxx()`，与实体类保持同一种风格。`ArchitectureTest` 有一条规则守着，写了 `record` 构建会直接失败。
+3. **错误处理**：抛 `BusinessException(YourErrorCode.XXX)`，不要手写 `ResponseEntity` 返回错误，不要在 Controller 里 try-catch。
+4. **错误码**：在 `domain/error/` 下定义枚举实现 `ErrorCode`，编码用 `模块前缀_四位数字`。已用：`AUTH_1xxx`、`USER_2xxx`、`STORAGE_3xxx`、`MEDIA_4xxx`。
+5. **参数校验**：DTO 上加 Jakarta Validation 注解，Controller 上加 `@Valid`；复杂规则写自定义注解（参考 `@Username`）；新增/修改规则不同时用 `ValidationGroups`。
+6. **返回值**：Controller 直接返回 `ApiResponse.ok(data)`，分页返回 `PageResult.of(page)`；无限滚动列表参考 `MediaPage` 的游标分页。
+7. **实体**：继承 `BaseEntity`，主键与审计时间自动具备。
+8. **改表结构**：新增 `db/migration/V{n}__xxx.sql`，**不要**改已提交的迁移脚本，也不要开 `ddl-auto: update`。
+9. **公开接口**：把路径加进 `SecurityConstants.PUBLIC_PATHS`，不要改 `SecurityConfig`。
+10. **接口权限**：方法上加 `@PreAuthorize("hasRole('ADMIN')")`（方法级安全已开启）。
+11. **当前登录用户**：Controller 参数写 `@CurrentUserId Long userId`，值来自 JWT 的 `uid` claim，不查库。**每个按用户隔离的查询都必须带这个条件**；查不到自己的资源统一返回 404 而不是 403，避免泄漏资源存在性。
+12. **常量放置**：领域约束常量放 `domain/model/<feature>/`（如 `MediaConstants`）；跨 feature 复用的才放 `com.echoes.common.constants`。
+13. **访问外部世界**：一律经由 `domain/port/` 下的端口接口，不要在应用层直接依赖 `infrastructure`。存媒体文件用 `MediaStorage`，**存储路径怎么拼是存储实现的内部事务**——端口收语义参数、返回它自己决定的存储键，调用方只负责把键存进实体。换存储实现（迭代四的扩容）只需再写一个 `MediaStorage` 实现。
 
 ## 配置
 

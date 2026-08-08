@@ -30,9 +30,15 @@ class ArchitectureTest {
     private static final String DOMAIN = BASE + ".domain..";
     private static final String INFRASTRUCTURE = BASE + ".infrastructure..";
 
+    /** 分层规则只看 echoes-web。 */
     private final JavaClasses classes = new ClassFileImporter()
             .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
             .importPackages(BASE);
+
+    /** 禁 record 这类全工程规则要连 echoes-common 一起看（它在 web 测试的 classpath 上）。 */
+    private final JavaClasses allEchoesClasses = new ClassFileImporter()
+            .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
+            .importPackages("com.echoes");
 
     @Test
     @DisplayName("domain 层不得依赖任何外层")
@@ -122,6 +128,16 @@ class ArchitectureTest {
                 .because("infrastructure 下允许有技术性的 *Service（如 JwtTokenService），"
                         + "但业务应用服务一律归 application")
                 .check(classes);
+    }
+
+    @Test
+    @DisplayName("全工程禁止使用 record，数据类一律 Lombok")
+    void 禁止使用record() {
+        noClasses().that().resideInAPackage("com.echoes..")
+                .should().beRecords()
+                .because("本工程统一用 Lombok @Data 表达数据类，访问器一律 getXxx()/isXxx()；"
+                        + "record 的 xxx() 风格会与 @Getter 生成的实体访问器分裂成两套")
+                .check(allEchoesClasses);
     }
 
     @Test
