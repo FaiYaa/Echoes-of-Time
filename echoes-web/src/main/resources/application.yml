@@ -76,8 +76,17 @@ echoes:
     username: admin
     password: ${ECHOES_ADMIN_PASSWORD:admin123456}
   storage:
-    # 媒体文件根目录。开发默认放在项目下的 data/（已 gitignore），生产用 ECHOES_STORAGE_ROOT 指到数据盘
-    root: ${ECHOES_STORAGE_ROOT:./data/media}
+    # ★ 存储模式开关：local = 本地文件系统，oss = 对象存储 + CDN
+    #   改这一行并重启即全面生效；接口格式两种模式完全一致，客户端不用改
+    provider: ${ECHOES_STORAGE_PROVIDER:local}
+    upload-url-ttl: 15m
+    download-url-ttl: 6h
+    local:
+      root: ${ECHOES_STORAGE_ROOT:./data/media}
+      # 下发 URL 的前缀。将来在本服务前面挂 CDN，只改这里
+      public-base-url: ${ECHOES_STORAGE_PUBLIC_BASE_URL:http://localhost:8080}
+      # 至少 32 字节；生产务必用环境变量注入
+      signing-secret: ${ECHOES_STORAGE_SIGNING_SECRET:echoes-of-time-mock-url-signing-secret-change-me}
   media:
     # 只影响缩略图；原图/原视频永远原样保存，不受这里影响
     thumbnail-max-edge: 512

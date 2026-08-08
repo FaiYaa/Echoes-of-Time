@@ -31,7 +31,9 @@ class LocalFileSystemMediaStorageTest {
 
     @BeforeEach
     void setUp() {
-        storage = new LocalFileSystemMediaStorage(new StorageProperties(root));
+        StorageProperties properties = new StorageProperties();
+        properties.getLocal().setRoot(root);
+        storage = new LocalFileSystemMediaStorage(properties);
         storage.prepareDirectories();
     }
 

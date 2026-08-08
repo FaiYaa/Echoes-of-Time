@@ -126,7 +126,7 @@ public class LocalFileSystemMediaStorage implements MediaStorage {
     }
 
     private Path root() {
-        return storageProperties.getRoot().toAbsolutePath().normalize();
+        return storageProperties.getLocal().getRoot().toAbsolutePath().normalize();
     }
 
     private MessageDigest newDigest() {

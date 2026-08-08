@@ -9,8 +9,10 @@ spring:
 
 echoes:
   storage:
-    # 生产必须显式指定数据盘路径，不允许落在应用目录里
-    root: ${ECHOES_STORAGE_ROOT}
+    local:
+      root: ${ECHOES_STORAGE_ROOT}
+      public-base-url: ${ECHOES_STORAGE_PUBLIC_BASE_URL}
+      signing-secret: ${ECHOES_STORAGE_SIGNING_SECRET}
   admin:
     # 生产环境首次部署时临时置为 true 创建管理员，创建完请改回 false
     init-enabled: false
