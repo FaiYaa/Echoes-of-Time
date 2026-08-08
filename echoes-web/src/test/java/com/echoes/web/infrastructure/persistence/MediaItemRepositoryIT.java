@@ -66,7 +66,8 @@ class MediaItemRepositoryIT {
         item.setCapturedAt(Instant.parse(capturedAt));
         item.setCapturedAtSource(CapturedAtSource.CLIENT);
         item.setStorageKey("originals/" + ownerId + "/x/y/" + hashSeed + ".jpg");
-        item.setThumbnailKey(null);
+        item.setStorageProvider("local");
+        item.setPosterKey(null);
         return mediaItemRepository.saveAndFlush(item);
     }
 

@@ -144,7 +144,7 @@ class MediaUploadIT extends MediaIntegrationTestSupport {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.item.thumbnailReady").value(false));
 
-        assertThat(mediaItemRepository.findAll().getFirst().getThumbnailKey()).isNull();
+        assertThat(mediaItemRepository.findAll().getFirst().getPosterKey()).isNull();
     }
 
     @Test

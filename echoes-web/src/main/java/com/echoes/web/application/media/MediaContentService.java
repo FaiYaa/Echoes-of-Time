@@ -37,11 +37,11 @@ public class MediaContentService {
     @Transactional(readOnly = true)
     public MediaContent loadThumbnail(Long ownerId, Long mediaId) {
         MediaItem item = requireOwned(ownerId, mediaId);
-        if (item.getThumbnailKey() == null) {
+        if (item.getPosterKey() == null) {
             throw new BusinessException(MediaErrorCode.THUMBNAIL_NOT_FOUND);
         }
         return new MediaContent(
-                mediaStorage.load(item.getThumbnailKey()),
+                mediaStorage.load(item.getPosterKey()),
                 MediaType.IMAGE_JPEG_VALUE,
                 item.getContentHash() + THUMBNAIL_FILENAME_SUFFIX,
                 item.getContentHash() + THUMBNAIL_ETAG_SUFFIX);

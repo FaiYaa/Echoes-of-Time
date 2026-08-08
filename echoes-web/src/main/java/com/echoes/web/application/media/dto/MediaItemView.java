@@ -11,7 +11,7 @@ import java.time.Instant;
 /**
  * 对外暴露的媒体项信息。
  *
- * <p>不暴露 storageKey / thumbnailKey——那是服务端内部的存储细节，客户端只需要用
+ * <p>不暴露 storageKey / posterKey——那是服务端内部的存储细节，客户端只需要用
  * {@code /api/media/{id}/thumbnail} 与 {@code /api/media/{id}/original} 取内容。
  */
 @Data
@@ -53,6 +53,6 @@ public class MediaItemView {
                 item.getHeight(),
                 item.getCapturedAt(),
                 item.getContentHash(),
-                item.getThumbnailKey() != null);
+                item.getPosterKey() != null);
     }
 }

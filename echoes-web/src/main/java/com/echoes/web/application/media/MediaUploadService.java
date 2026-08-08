@@ -41,6 +41,9 @@ public class MediaUploadService {
 
     private static final int MAX_FILENAME_LENGTH = 255;
     private static final String FALLBACK_FILENAME = "unnamed";
+    // TODO(URL Task 4): 存储注册表落地后改成从当前 provider 取，这里先固定成本地存储，
+    // 与 V3 迁移把存量行回填成 'local' 保持一致。
+    private static final String LOCAL_STORAGE_PROVIDER = "local";
 
     private final MediaStorage mediaStorage;
     private final MediaItemRepository mediaItemRepository;
@@ -115,7 +118,9 @@ public class MediaUploadService {
         item.setCapturedAt(capturedAt.getCapturedAt().truncatedTo(ChronoUnit.MILLIS));
         item.setCapturedAtSource(capturedAt.getSource());
         item.setStorageKey(storageKey);
-        item.setThumbnailKey(thumbnailKey);
+        item.setStorageProvider(LOCAL_STORAGE_PROVIDER);
+        item.setPosterKey(thumbnailKey);
+        item.setPosterProvider(thumbnailKey != null ? LOCAL_STORAGE_PROVIDER : null);
 
         try {
             return MediaItemView.from(mediaItemRepository.saveAndFlush(item));

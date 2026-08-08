@@ -24,7 +24,7 @@ public class DatabaseCleaner {
 
     /** 按需扩充：新增业务表时把表名加进来即可，顺序无关（CASCADE 会处理外键）。 */
     private static final String TRUNCATE_ALL =
-            "TRUNCATE TABLE media_item, user_account RESTART IDENTITY CASCADE";
+            "TRUNCATE TABLE media_item, media_upload_ticket, user_account RESTART IDENTITY CASCADE";
 
     private final EntityManager entityManager;
 
