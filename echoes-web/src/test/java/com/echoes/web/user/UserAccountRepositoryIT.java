@@ -1,5 +1,6 @@
 package com.echoes.web.user;
 
+import com.echoes.web.support.DatabaseCleaner;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -13,10 +14,13 @@ class UserAccountRepositoryIT {
     @Autowired
     private UserAccountRepository userAccountRepository;
 
+    @Autowired
+    private DatabaseCleaner databaseCleaner;
+
     @BeforeEach
     void setUp() {
-        // 测试库是共享的，每个用例先把自己要用的表清干净，不依赖上一个测试的残留
-        userAccountRepository.deleteAll();
+        // 测试库是共享的，每个用例先把库清干净，不依赖上一个测试类的残留
+        databaseCleaner.clean();
     }
 
     @Test

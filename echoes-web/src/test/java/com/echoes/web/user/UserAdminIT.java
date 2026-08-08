@@ -1,5 +1,6 @@
 package com.echoes.web.user;
 
+import com.echoes.web.support.DatabaseCleaner;
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -30,9 +31,12 @@ class UserAdminIT {
     @Autowired
     private PasswordEncoder passwordEncoder;
 
+    @Autowired
+    private DatabaseCleaner databaseCleaner;
+
     @BeforeEach
     void setUp() {
-        userAccountRepository.deleteAll();
+        databaseCleaner.clean();
         save("family_admin", "admin123456", "管理员", UserRole.ADMIN);
         save("family_son", "secret123", "儿子", UserRole.USER);
     }

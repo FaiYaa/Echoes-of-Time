@@ -1,5 +1,6 @@
 package com.echoes.web.auth;
 
+import com.echoes.web.support.DatabaseCleaner;
 import com.echoes.web.user.UserAccount;
 import com.echoes.web.user.UserAccountRepository;
 import com.echoes.web.user.UserRole;
@@ -34,9 +35,12 @@ class AuthControllerIT {
     @Autowired
     private PasswordEncoder passwordEncoder;
 
+    @Autowired
+    private DatabaseCleaner databaseCleaner;
+
     @BeforeEach
     void setUp() {
-        userAccountRepository.deleteAll();
+        databaseCleaner.clean();
         UserAccount account = new UserAccount();
         account.setUsername("family_mom");
         account.setPassword(passwordEncoder.encode("secret123"));
