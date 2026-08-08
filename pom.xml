@@ -31,6 +31,7 @@
         <!-- Spring Boot BOM 不管理这两个，版本在这里统一钉住 -->
         <metadata-extractor.version>2.19.0</metadata-extractor.version>
         <thumbnailator.version>0.4.20</thumbnailator.version>
+        <archunit.version>1.4.1</archunit.version>
     </properties>
 
     <!-- 所有模块都要的东西放这里，子模块不必重复声明 -->

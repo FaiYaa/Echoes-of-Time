@@ -66,7 +66,8 @@ public class LocalFileSystemMediaStorage implements MediaStorage {
     }
 
     @Override
-    public void promote(StagedContent staged, String storageKey) {
+    public String promoteOriginal(StagedContent staged, Long ownerId, String extension) {
+        String storageKey = StorageKeys.original(ownerId, staged.sha256Hex(), extension);
         Path source = resolve(staged.stagingKey());
         Path target = resolve(storageKey);
         try {
@@ -75,6 +76,7 @@ public class LocalFileSystemMediaStorage implements MediaStorage {
         } catch (IOException ex) {
             throw new BusinessException(StorageErrorCode.STORAGE_FAILURE, "保存文件失败", ex);
         }
+        return storageKey;
     }
 
     @Override
@@ -88,14 +90,16 @@ public class LocalFileSystemMediaStorage implements MediaStorage {
     }
 
     @Override
-    public void store(String storageKey, byte[] content) {
-        Path target = resolve(storageKey);
+    public String storeThumbnail(Long ownerId, String contentHash, byte[] content) {
+        String thumbnailKey = StorageKeys.thumbnail(ownerId, contentHash);
+        Path target = resolve(thumbnailKey);
         try {
             Files.createDirectories(target.getParent());
             Files.write(target, content);
         } catch (IOException ex) {
             throw new BusinessException(StorageErrorCode.STORAGE_FAILURE, "保存文件失败", ex);
         }
+        return thumbnailKey;
     }
 
     @Override

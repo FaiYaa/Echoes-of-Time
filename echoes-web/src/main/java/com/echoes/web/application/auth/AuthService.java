@@ -1,48 +1,37 @@
 package com.echoes.web.application.auth;
 
-import com.echoes.common.constants.SecurityConstants;
-import com.echoes.common.exception.BusinessException;
 import com.echoes.web.application.auth.dto.LoginRequest;
 import com.echoes.web.application.auth.dto.LoginResponse;
 import com.echoes.web.application.user.dto.UserProfile;
-import com.echoes.web.domain.error.AuthErrorCode;
-import com.echoes.web.infrastructure.security.JwtProperties;
-import com.echoes.web.infrastructure.security.JwtTokenService;
-import com.echoes.web.infrastructure.security.SecurityUser;
+import com.echoes.web.domain.model.user.AuthenticatedUser;
+import com.echoes.web.domain.model.user.IssuedAccessToken;
+import com.echoes.web.domain.port.AccessTokenIssuer;
+import com.echoes.web.domain.port.CredentialAuthenticator;
 
 import lombok.RequiredArgsConstructor;
-import org.springframework.security.authentication.AuthenticationManager;
-import org.springframework.security.authentication.DisabledException;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.security.core.Authentication;
-import org.springframework.security.core.AuthenticationException;
 import org.springframework.stereotype.Service;
 
+/**
+ * 登录用例。
+ *
+ * <p>只编排两个领域端口——校验凭证、签发令牌。「用 Spring Security 校验」「令牌是 JWT」
+ * 这些技术选择全在 {@code infrastructure.security} 里，换掉它们不需要动这个类。
+ */
 @Service
 @RequiredArgsConstructor
 public class AuthService {
 
-    private final AuthenticationManager authenticationManager;
-    private final JwtTokenService jwtTokenService;
-    private final JwtProperties jwtProperties;
+    private final CredentialAuthenticator credentialAuthenticator;
+    private final AccessTokenIssuer accessTokenIssuer;
 
     public LoginResponse login(LoginRequest request) {
-        Authentication authentication;
-        try {
-            authentication = authenticationManager.authenticate(
-                    new UsernamePasswordAuthenticationToken(request.username(), request.password()));
-        } catch (DisabledException ex) {
-            throw new BusinessException(AuthErrorCode.ACCOUNT_DISABLED);
-        } catch (AuthenticationException ex) {
-            // 统一返回"用户名或密码不正确"，不区分用户不存在与密码错误，避免账号枚举
-            throw new BusinessException(AuthErrorCode.BAD_CREDENTIALS);
-        }
+        AuthenticatedUser user = credentialAuthenticator.authenticate(request.username(), request.password());
+        IssuedAccessToken token = accessTokenIssuer.issue(user);
 
-        SecurityUser user = (SecurityUser) authentication.getPrincipal();
         return new LoginResponse(
-                jwtTokenService.issueToken(user),
-                SecurityConstants.TOKEN_TYPE,
-                jwtProperties.accessTokenTtl().toSeconds(),
+                token.value(),
+                token.type(),
+                token.expiresInSeconds(),
                 new UserProfile(user.id(), user.username(), user.nickname(), user.role().name()));
     }
 }

@@ -6,7 +6,6 @@ import com.echoes.web.domain.error.MediaErrorCode;
 import com.echoes.web.domain.model.media.MediaItem;
 import com.echoes.web.domain.port.MediaStorage;
 import com.echoes.web.domain.repository.MediaItemRepository;
-import com.echoes.web.infrastructure.storage.StorageKeys;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.MediaType;
@@ -19,6 +18,8 @@ import org.springframework.transaction.annotation.Transactional;
 public class MediaContentService {
 
     private static final String THUMBNAIL_ETAG_SUFFIX = "-thumb";
+    /** 缩略图一律是 JPEG，见 ThumbnailGenerator 端口约定。 */
+    private static final String THUMBNAIL_FILENAME_SUFFIX = ".jpg";
 
     private final MediaItemRepository mediaItemRepository;
     private final MediaStorage mediaStorage;
@@ -42,7 +43,7 @@ public class MediaContentService {
         return new MediaContent(
                 mediaStorage.load(item.getThumbnailKey()),
                 MediaType.IMAGE_JPEG_VALUE,
-                item.getContentHash() + "." + StorageKeys.THUMBNAIL_EXTENSION,
+                item.getContentHash() + THUMBNAIL_FILENAME_SUFFIX,
                 item.getContentHash() + THUMBNAIL_ETAG_SUFFIX);
     }
 

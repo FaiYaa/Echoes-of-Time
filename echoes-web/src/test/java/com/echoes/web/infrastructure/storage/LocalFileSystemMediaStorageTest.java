@@ -53,17 +53,26 @@ class LocalFileSystemMediaStorageTest {
     }
 
     @Test
-    void 转正后内容应能按存储键原样读出且暂存文件消失() throws IOException {
+    void 转正后内容应能按返回的存储键原样读出且暂存文件消失() throws IOException {
         byte[] content = "原图原样".getBytes(StandardCharsets.UTF_8);
         StagedContent staged = storage.stage(new ByteArrayResource(content));
-        String key = StorageKeys.original(7L, staged.sha256Hex(), "jpg");
 
-        storage.promote(staged, key);
+        String key = storage.promoteOriginal(staged, 7L, "jpg");
 
         assertThat(storage.exists(key)).isTrue();
         Resource loaded = storage.load(key);
         assertThat(loaded.getContentAsByteArray()).isEqualTo(content);
         assertThat(stagingFileCount()).isZero();
+    }
+
+    @Test
+    void 存储键应由实现自己决定并内容寻址() {
+        StagedContent staged = storage.stage(new ByteArrayResource("echoes".getBytes(StandardCharsets.UTF_8)));
+
+        String key = storage.promoteOriginal(staged, 7L, "jpg");
+
+        // 调用方不参与拼装，但键里必然含内容哈希——同样的字节永远落在同一个位置
+        assertThat(key).contains(ECHOES_SHA256).endsWith(".jpg");
     }
 
     @Test
@@ -90,23 +99,32 @@ class LocalFileSystemMediaStorageTest {
         byte[] content = "同一份内容".getBytes(StandardCharsets.UTF_8);
         StagedContent first = storage.stage(new ByteArrayResource(content));
         StagedContent second = storage.stage(new ByteArrayResource(content));
-        String key = StorageKeys.original(7L, first.sha256Hex(), "jpg");
 
-        storage.promote(first, key);
-        storage.promote(second, key);
+        String firstKey = storage.promoteOriginal(first, 7L, "jpg");
+        String secondKey = storage.promoteOriginal(second, 7L, "jpg");
 
-        assertThat(storage.load(key).getContentAsByteArray()).isEqualTo(content);
+        assertThat(secondKey).isEqualTo(firstKey);
+        assertThat(storage.load(firstKey).getContentAsByteArray()).isEqualTo(content);
         assertThat(stagingFileCount()).isZero();
     }
 
     @Test
-    void 小文件可直接按字节写入并读出() throws IOException {
+    void 缩略图可直接按字节写入并读出() throws IOException {
         byte[] thumbnail = {1, 2, 3, 4};
-        String key = StorageKeys.thumbnail(7L, ECHOES_SHA256);
 
-        storage.store(key, thumbnail);
+        String key = storage.storeThumbnail(7L, ECHOES_SHA256, thumbnail);
 
         assertThat(storage.load(key).getContentAsByteArray()).isEqualTo(thumbnail);
+    }
+
+    @Test
+    void 同一份内容的原文件与缩略图应分树存放() {
+        StagedContent staged = storage.stage(new ByteArrayResource("echoes".getBytes(StandardCharsets.UTF_8)));
+
+        String originalKey = storage.promoteOriginal(staged, 7L, "jpg");
+        String thumbnailKey = storage.storeThumbnail(7L, ECHOES_SHA256, new byte[]{1, 2});
+
+        assertThat(originalKey).isNotEqualTo(thumbnailKey);
     }
 
     @Test

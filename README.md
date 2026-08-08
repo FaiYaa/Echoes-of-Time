@@ -11,9 +11,52 @@ Spring Boot 4.1.0 · Java 21 · Maven 多模块 · Spring Data JPA + Flyway · P
 | 模块 | 职责 |
 |------|------|
 | `echoes-common` | 与业务无关的公共组件：统一响应体、错误码契约、业务异常、全局异常拦截、参数校验基建、JPA 实体基类、常量 |
-| `echoes-web` | 应用入口、配置、安全、存储基建、业务代码（按 feature 分包） |
+| `echoes-web` | 业务应用，内部按 DDD 四层组织 |
 
-`echoes-web` 内部：`config/`、`security/`、`storage/` 是跨 feature 的基础设施；`auth/`、`user/`、`media/` 是业务 feature，一个 feature 的 Controller / Service / Repository / Entity / DTO / ErrorCode 全部放在同一个包里。新增业务就是新增一个 feature 包，不动其他地方。
+`echoes-common` 是横切工具库，按技术职责分包，**不套四层**——分层描述的是业务应用内部的依赖方向，对工具库不适用。
+
+## 分层约定
+
+`echoes-web` 按 **DDD 四层** 组织，分层在外、feature 在每层内分子包：
+
+```
+com.echoes.web
+├── interfaces/rest/     只有 Controller 与 Web 适配（@CurrentUserId 等）
+├── application/         应用服务（用例编排、事务边界）+ 它们的出入参 DTO
+├── domain/              model / repository / service / port / error
+└── infrastructure/      persistence / storage / media / security / config
+```
+
+**依赖方向：`interfaces → application → domain ← infrastructure`。** domain 是圆心，谁都能依赖它，它谁都不依赖。
+
+这不是靠自觉——`ArchitectureTest`（ArchUnit）会在 `mvn test` 阶段把违规的构建打红。
+
+### 定位规则
+
+| 放什么 | 放哪 | 为什么 |
+|--------|------|--------|
+| Controller | `interfaces/rest/<feature>/` | — |
+| **DTO（出参与入参都是）** | `application/<feature>/dto/` | 应用服务既返回 DTO 又接收 DTO；放 interfaces 会让 application 反向依赖 interfaces |
+| 应用服务 | `application/<feature>/` | 不拆接口 + Impl，单实现拆接口只是噪音 |
+| 实体、枚举、值对象 | `domain/model/<feature>/` | — |
+| 仓储**接口** | `domain/repository/` | 纯抽象，签名里不许出现 `Limit`/`Sort`/`Page` 等 Spring Data 类型 |
+| 仓储**实现** | `infrastructure/persistence/` | `*JpaRepository`（包级私有）+ `*RepositoryImpl` 适配 |
+| 纯领域规则 | `domain/service/` | 如 `CapturedAtResolver`、`MediaTypeResolver` |
+| 出站端口 | `domain/port/` | `MediaStorage`、`MediaMetadataExtractor`、`ThumbnailGenerator`、`CredentialAuthenticator`、`AccessTokenIssuer` |
+| 端口实现 | `infrastructure/<技术>/` | 实现类带技术前缀，如 `ExifMediaMetadataExtractor` |
+| 错误码 | `domain/error/` | 是对外发布契约的一部分，集中一处才能一眼看全 |
+| `@ConfigurationProperties` | 与被配置者同包 | `JwtProperties` 在 `security/`，`StorageProperties` 在 `storage/` |
+| 测试脚手架 | `testsupport/` | `DatabaseCleaner`、`MediaTestFixtures`、`MediaIntegrationTestSupport` |
+
+测试类按**被测对象所在层**摆放，与主源码镜像。
+
+### 三处有意保留的例外
+
+领域层本该零框架依赖，本工程为了避免「为洁癖付费」保留了三处，均已在 `ArchitectureTest` 里精确开口而非笼统放行：
+
+1. **`domain/model` 带 JPA 注解** —— 不做「纯 POJO + 持久化实体 + 转换器」的双模型。分层管的是依赖方向，不是「有没有注解」。
+2. **`domain/port` 签名里的 `org.springframework.core.io`** —— `Resource` 与 `MultipartFile` 都实现了 `InputStreamSource`，已落盘文件和刚上传的 part 都能直接传入；换成自造流抽象只增加转换代码。
+3. **`domain/error` 里的 `HttpStatus`** —— HTTP 状态码是错误码对外契约的一部分（`ErrorCode` 接口要求）。**除错误码之外**，领域层不许出现 `org.springframework.http`，这条由独立规则守着。
 
 ## 本地启动
 
@@ -99,9 +142,9 @@ CREATE DATABASE echoes_of_time_test;  -- 集成测试（会被反复清空，务
 
 ## 写新业务时的约定
 
-1. **新建 feature 包**：`com.echoes.web.<feature>`，Controller / Service / Repository / Entity / DTO / ErrorCode 放在一起。
+1. **新增 feature**：按上面的「定位规则」在四层里各建一个 `<feature>` 子包，**不要**把 Controller / Service / Entity 堆在同一个包里。写完跑 `mvn test`，`ArchitectureTest` 会告诉你有没有放错。
 2. **错误处理**：抛 `BusinessException(YourErrorCode.XXX)`，不要手写 `ResponseEntity` 返回错误，不要在 Controller 里 try-catch。
-3. **错误码**：在自己的 feature 里定义枚举实现 `ErrorCode`，编码用 `模块前缀_四位数字`。已用：`AUTH_1xxx`、`USER_2xxx`、`STORAGE_3xxx`、`MEDIA_4xxx`。
+3. **错误码**：在 `domain/error/` 下定义枚举实现 `ErrorCode`，编码用 `模块前缀_四位数字`。已用：`AUTH_1xxx`、`USER_2xxx`、`STORAGE_3xxx`、`MEDIA_4xxx`。
 4. **参数校验**：DTO 上加 Jakarta Validation 注解，Controller 上加 `@Valid`；复杂规则写自定义注解（参考 `@Username`）；新增/修改规则不同时用 `ValidationGroups`。
 5. **返回值**：Controller 直接返回 `ApiResponse.ok(data)`，分页返回 `PageResult.of(page)`；无限滚动列表参考 `MediaPage` 的游标分页。
 6. **实体**：继承 `BaseEntity`，主键与审计时间自动具备。
@@ -109,8 +152,8 @@ CREATE DATABASE echoes_of_time_test;  -- 集成测试（会被反复清空，务
 8. **公开接口**：把路径加进 `SecurityConstants.PUBLIC_PATHS`，不要改 `SecurityConfig`。
 9. **接口权限**：方法上加 `@PreAuthorize("hasRole('ADMIN')")`（方法级安全已开启）。
 10. **当前登录用户**：Controller 参数写 `@CurrentUserId Long userId`，值来自 JWT 的 `uid` claim，不查库。**每个按用户隔离的查询都必须带这个条件**；查不到自己的资源统一返回 404 而不是 403，避免泄漏资源存在性。
-11. **常量放置**：只在一个 feature 内用的常量放该 feature 包（如 `com.echoes.web.media.MediaConstants`）；跨 feature 复用的才放 `com.echoes.common.constants`。
-12. **存放媒体文件**：一律通过 `com.echoes.web.storage.MediaStorage` 接口，不要在业务代码里直接碰 `java.nio.file`。换存储实现（迭代四的扩容）只应改动这一个接口的实现类。
+11. **常量放置**：领域约束常量放 `domain/model/<feature>/`（如 `MediaConstants`）；跨 feature 复用的才放 `com.echoes.common.constants`。
+12. **访问外部世界**：一律经由 `domain/port/` 下的端口接口，不要在应用层直接依赖 `infrastructure`。存媒体文件用 `MediaStorage`，**存储路径怎么拼是存储实现的内部事务**——端口收语义参数、返回它自己决定的存储键，调用方只负责把键存进实体。换存储实现（迭代四的扩容）只需再写一个 `MediaStorage` 实现。
 
 ## 配置
 

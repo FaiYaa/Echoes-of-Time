@@ -1,9 +1,9 @@
 package com.echoes.web.infrastructure.security;
 
 import com.echoes.common.constants.SecurityConstants;
+import com.echoes.web.domain.model.user.AuthenticatedUser;
+import com.echoes.web.domain.model.user.IssuedAccessToken;
 import com.echoes.web.domain.model.user.UserRole;
-import com.echoes.web.infrastructure.security.JwtTokenService;
-import com.echoes.web.infrastructure.security.SecurityUser;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -14,21 +14,23 @@ import org.springframework.security.oauth2.jwt.JwtDecoder;
 import static org.assertj.core.api.Assertions.assertThat;
 
 @SpringBootTest
-class JwtTokenServiceIT {
+class JwtAccessTokenIssuerIT {
 
     @Autowired
-    private JwtTokenService jwtTokenService;
+    private JwtAccessTokenIssuer accessTokenIssuer;
 
     @Autowired
     private JwtDecoder jwtDecoder;
 
     @Test
     void 签发的token应能被解码且携带用户id用户名与角色() {
-        SecurityUser user = new SecurityUser(1L, "echoes_user", "irrelevant", "小回声", UserRole.ADMIN, true);
+        AuthenticatedUser user = new AuthenticatedUser(1L, "echoes_user", "小回声", UserRole.ADMIN);
 
-        String token = jwtTokenService.issueToken(user);
-        Jwt decoded = jwtDecoder.decode(token);
+        IssuedAccessToken issued = accessTokenIssuer.issue(user);
+        Jwt decoded = jwtDecoder.decode(issued.value());
 
+        assertThat(issued.type()).isEqualTo("Bearer");
+        assertThat(issued.expiresInSeconds()).isPositive();
         assertThat(decoded.getSubject()).isEqualTo("echoes_user");
         assertThat(decoded.getClaimAsString(SecurityConstants.ROLE_CLAIM)).isEqualTo("ROLE_ADMIN");
         // 用 getClaimAsString 而不是 getIssuer()：后者会强行把 iss 转成 java.net.URL，

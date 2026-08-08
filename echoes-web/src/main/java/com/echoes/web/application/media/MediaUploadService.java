@@ -13,7 +13,6 @@ import com.echoes.web.domain.service.CapturedAtResolver;
 import com.echoes.web.domain.service.MediaTypeResolver;
 import com.echoes.web.domain.port.MediaMetadataExtractor;
 import com.echoes.web.domain.port.ThumbnailGenerator;
-import com.echoes.web.infrastructure.storage.StorageKeys;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -74,8 +73,7 @@ public class MediaUploadService {
                 return new MediaUploadResult(MediaItemView.from(existing.get()), true);
             }
 
-            String storageKey = StorageKeys.original(ownerId, staged.sha256Hex(), resolved.extension());
-            mediaStorage.promote(staged, storageKey);
+            String storageKey = mediaStorage.promoteOriginal(staged, ownerId, resolved.extension());
             promoted = true;
 
             return new MediaUploadResult(
@@ -139,9 +137,7 @@ public class MediaUploadService {
         if (thumbnail.isEmpty()) {
             return null;
         }
-        String thumbnailKey = StorageKeys.thumbnail(ownerId, staged.sha256Hex());
-        mediaStorage.store(thumbnailKey, thumbnail.get());
-        return thumbnailKey;
+        return mediaStorage.storeThumbnail(ownerId, staged.sha256Hex(), thumbnail.get());
     }
 
     /** 只留文件名本身，去掉任何路径成分，并截到列长度上限。 */
