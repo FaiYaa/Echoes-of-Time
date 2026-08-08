@@ -75,3 +75,12 @@ echoes:
     init-enabled: true
     username: admin
     password: ${ECHOES_ADMIN_PASSWORD:admin123456}
+  storage:
+    # 媒体文件根目录。开发默认放在项目下的 data/（已 gitignore），生产用 ECHOES_STORAGE_ROOT 指到数据盘
+    root: ${ECHOES_STORAGE_ROOT:./data/media}
+  media:
+    # 只影响缩略图；原图/原视频永远原样保存，不受这里影响
+    thumbnail-max-edge: 512
+    thumbnail-quality: 0.8
+    # EXIF 的拍摄时间不带时区，取不到偏移量时按这个时区解释
+    exif-fallback-zone: Asia/Shanghai

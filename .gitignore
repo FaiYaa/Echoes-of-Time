@@ -24,6 +24,9 @@ logs/
 .env
 application-local.yml
 
+# 本地媒体存储根目录（echoes.storage.root 的开发默认值）
+data/
+
 # 系统
 .DS_Store
 Thumbs.db

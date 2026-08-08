@@ -28,6 +28,9 @@
         <java.version>21</java.version>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
+        <!-- Spring Boot BOM 不管理这两个，版本在这里统一钉住 -->
+        <metadata-extractor.version>2.19.0</metadata-extractor.version>
+        <thumbnailator.version>0.4.20</thumbnailator.version>
     </properties>
 
     <!-- 所有模块都要的东西放这里，子模块不必重复声明 -->

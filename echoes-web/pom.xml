@@ -49,6 +49,19 @@
             <scope>runtime</scope>
         </dependency>
 
+        <!-- 读 EXIF / MP4 元数据，用于取拍摄时间与分辨率 -->
+        <dependency>
+            <groupId>com.drewnoakes</groupId>
+            <artifactId>metadata-extractor</artifactId>
+            <version>${metadata-extractor.version}</version>
+        </dependency>
+        <!-- 生成网格缩略图；原图本身绝不经过它 -->
+        <dependency>
+            <groupId>net.coobird</groupId>
+            <artifactId>thumbnailator</artifactId>
+            <version>${thumbnailator.version}</version>
+        </dependency>
+
         <!-- 测试：MockMvc 切片（Boot 4 起需单独引入）。集成测试直接跑在本机 PostgreSQL 上，
              数据源见 src/test/resources/application.yml -->
         <dependency>
