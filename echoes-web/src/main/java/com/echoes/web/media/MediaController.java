@@ -1,6 +1,7 @@
 package com.echoes.web.media;
 
 import com.echoes.common.result.ApiResponse;
+import com.echoes.web.media.dto.MediaPage;
 import com.echoes.web.media.dto.MediaUploadResult;
 import com.echoes.web.media.dto.SyncCheckRequest;
 import com.echoes.web.media.dto.SyncCheckResponse;
@@ -9,6 +10,7 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.MediaType;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -60,5 +62,18 @@ public class MediaController {
     public ApiResponse<SyncCheckResponse> checkMissing(@CurrentUserId Long ownerId,
                                                        @Valid @RequestBody SyncCheckRequest request) {
         return ApiResponse.ok(mediaQueryService.findMissing(ownerId, request.hashes()));
+    }
+
+    /**
+     * 网格列表：按拍摄时间从新到旧，游标分页。
+     *
+     * @param cursor 上一页返回的 nextCursor，原样回传即可；首页不传
+     * @param size   每页条数，不传或越界会被收敛到 [1, 100]，默认 20
+     */
+    @GetMapping
+    public ApiResponse<MediaPage> list(@CurrentUserId Long ownerId,
+                                       @RequestParam(required = false) String cursor,
+                                       @RequestParam(required = false) Integer size) {
+        return ApiResponse.ok(mediaQueryService.list(ownerId, cursor, size));
     }
 }
