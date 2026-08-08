@@ -1,6 +1,5 @@
 package com.echoes.web.auth;
 
-import com.echoes.web.TestcontainersConfiguration;
 import com.echoes.web.user.UserAccount;
 import com.echoes.web.user.UserAccountRepository;
 import com.echoes.web.user.UserRole;
@@ -10,7 +9,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.TestPropertySource;
@@ -24,7 +22,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @SpringBootTest
 @AutoConfigureMockMvc
-@Import(TestcontainersConfiguration.class)
 @TestPropertySource(properties = "echoes.admin.init-enabled=false")
 class AuthControllerIT {
 

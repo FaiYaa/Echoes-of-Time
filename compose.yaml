@@ -1,11 +1,13 @@
+# 仅供没有自己 PostgreSQL 的机器使用。
+# 注意：它和本机已在运行的 postgres 容器都占用 5432，两者不能同时启动。
 services:
   postgres:
-    image: postgres:17-alpine
+    image: postgres:16-alpine
     container_name: echoes-postgres
     environment:
       POSTGRES_DB: echoes_of_time
-      POSTGRES_USER: echoes
-      POSTGRES_PASSWORD: echoes_dev_password
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
     ports:
       - "5432:5432"
     volumes:

@@ -1,0 +1,27 @@
+# 集成测试（*IT）专用配置。
+#
+# 用 profile 而不是 src/test/resources/application.yml：同名文件会**遮蔽**主配置
+# （classpath 上 test-classes 在 classes 之前，Spring 只加载第一个 application.yml），
+# 导致 echoes.security.jwt.* 等主配置全部丢失。用 application-test.yml 则是叠加。
+#
+# profile 由 pom.xml 的 failsafe/surefire 插件统一注入，各 IT 无需加 @ActiveProfiles。
+#
+# 本工程不使用 Testcontainers（本机 Docker 未暴露给 Windows），*IT 直接跑在真实的
+# PostgreSQL 上。测试库与开发库必须分开——每个 IT 都会 deleteAll() 清表。
+spring:
+  datasource:
+    url: ${ECHOES_TEST_DB_URL:jdbc:postgresql://localhost:5432/echoes_of_time_test}
+    username: ${ECHOES_TEST_DB_USERNAME:postgres}
+    password: ${ECHOES_TEST_DB_PASSWORD:postgres}
+  jpa:
+    show-sql: false
+
+# 测试里不要自动建管理员，各 IT 自己准备需要的账号
+echoes:
+  admin:
+    init-enabled: false
+
+logging:
+  level:
+    com.echoes: INFO
+    org.hibernate.SQL: WARN

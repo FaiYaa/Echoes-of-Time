@@ -1,19 +1,23 @@
 package com.echoes.web.user;
 
-import com.echoes.web.TestcontainersConfiguration;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 @SpringBootTest
-@Import(TestcontainersConfiguration.class)
 class UserAccountRepositoryIT {
 
     @Autowired
     private UserAccountRepository userAccountRepository;
+
+    @BeforeEach
+    void setUp() {
+        // 测试库是共享的，每个用例先把自己要用的表清干净，不依赖上一个测试的残留
+        userAccountRepository.deleteAll();
+    }
 
     @Test
     void 保存后应能按用户名查出并自动填充审计字段() {
