@@ -15,6 +15,9 @@ public final class SecurityConstants {
     /** JWT 中存放角色的 claim 名。 */
     public static final String ROLE_CLAIM = "roles";
 
+    /** JWT 中存放用户主键的 claim 名。业务接口靠它做用户隔离，避免每个请求都回库查一次。 */
+    public static final String USER_ID_CLAIM = "uid";
+
     /** Spring Security 角色前缀。 */
     public static final String ROLE_PREFIX = "ROLE_";
 

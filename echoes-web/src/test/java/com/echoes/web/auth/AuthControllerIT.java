@@ -110,4 +110,22 @@ class AuthControllerIT {
                 .andExpect(jsonPath("$.data.username").value("family_mom"))
                 .andExpect(jsonPath("$.data.role").value("USER"));
     }
+
+    @Test
+    void 当前用户接口应返回登录者本人的资料() throws Exception {
+        MvcResult loginResult = mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"username":"family_mom","password":"secret123"}
+                                """))
+                .andExpect(status().isOk())
+                .andReturn();
+        String token = JsonPath.read(loginResult.getResponse().getContentAsString(), "$.data.accessToken");
+        Long expectedId = userAccountRepository.findByUsername("family_mom").orElseThrow().getId();
+
+        mockMvc.perform(get("/api/users/me").header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.id").value(expectedId))
+                .andExpect(jsonPath("$.data.nickname").value("妈妈"));
+    }
 }

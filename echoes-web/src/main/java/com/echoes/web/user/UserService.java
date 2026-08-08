@@ -14,8 +14,8 @@ public class UserService {
     private final UserAccountRepository userAccountRepository;
 
     @Transactional(readOnly = true)
-    public UserProfile getProfileByUsername(String username) {
-        return userAccountRepository.findByUsername(username)
+    public UserProfile getProfile(Long userId) {
+        return userAccountRepository.findById(userId)
                 .map(UserProfile::from)
                 .orElseThrow(() -> new BusinessException(UserErrorCode.USER_NOT_FOUND));
     }

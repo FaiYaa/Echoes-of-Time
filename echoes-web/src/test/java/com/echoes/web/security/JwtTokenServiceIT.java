@@ -20,7 +20,7 @@ class JwtTokenServiceIT {
     private JwtDecoder jwtDecoder;
 
     @Test
-    void 签发的token应能被解码且携带用户名与角色() {
+    void 签发的token应能被解码且携带用户id用户名与角色() {
         SecurityUser user = new SecurityUser(1L, "echoes_user", "irrelevant", "小回声", UserRole.ADMIN, true);
 
         String token = jwtTokenService.issueToken(user);
@@ -32,5 +32,6 @@ class JwtTokenServiceIT {
         // 而 JWT 规范允许 iss 是任意 StringOrURI，本工程用的 "echoes-of-time" 并不是 URL
         assertThat(decoded.getClaimAsString("iss")).isEqualTo("echoes-of-time");
         assertThat(decoded.getExpiresAt()).isAfter(decoded.getIssuedAt());
+        assertThat(((Number) decoded.getClaim(SecurityConstants.USER_ID_CLAIM)).longValue()).isEqualTo(1L);
     }
 }
