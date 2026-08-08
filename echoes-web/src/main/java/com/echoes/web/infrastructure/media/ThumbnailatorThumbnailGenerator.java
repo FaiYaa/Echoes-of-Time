@@ -1,5 +1,7 @@
 package com.echoes.web.infrastructure.media;
 
+import com.echoes.web.domain.port.ThumbnailGenerator;
+
 import com.echoes.web.infrastructure.media.MediaProperties;
 
 import lombok.RequiredArgsConstructor;
@@ -26,12 +28,13 @@ import java.util.Optional;
 @Slf4j
 @Component
 @RequiredArgsConstructor
-public class ThumbnailGenerator {
+public class ThumbnailatorThumbnailGenerator implements ThumbnailGenerator {
 
     private static final String OUTPUT_FORMAT = "jpg";
 
     private final MediaProperties mediaProperties;
 
+    @Override
     public Optional<byte[]> generate(InputStreamSource source) {
         try (InputStream in = source.getInputStream()) {
             ByteArrayOutputStream out = new ByteArrayOutputStream();

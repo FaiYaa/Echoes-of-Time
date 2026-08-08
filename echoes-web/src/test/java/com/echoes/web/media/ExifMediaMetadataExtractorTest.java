@@ -1,7 +1,7 @@
 package com.echoes.web.media;
 
 import com.echoes.web.domain.model.media.MediaMetadata;
-import com.echoes.web.infrastructure.media.MediaMetadataExtractor;
+import com.echoes.web.infrastructure.media.ExifMediaMetadataExtractor;
 import com.echoes.web.infrastructure.media.MediaProperties;
 
 import org.junit.jupiter.api.Test;
@@ -11,10 +11,10 @@ import java.time.ZoneId;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-class MediaMetadataExtractorTest {
+class ExifMediaMetadataExtractorTest {
 
-    private final MediaMetadataExtractor extractor =
-            new MediaMetadataExtractor(new MediaProperties(512, 0.8f, ZoneId.of("Asia/Shanghai")));
+    private final ExifMediaMetadataExtractor extractor =
+            new ExifMediaMetadataExtractor(new MediaProperties(512, 0.8f, ZoneId.of("Asia/Shanghai")));
 
     @Test
     void 应从JPEG中读出分辨率() {

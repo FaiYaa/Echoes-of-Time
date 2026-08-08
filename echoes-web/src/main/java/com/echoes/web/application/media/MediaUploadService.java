@@ -11,8 +11,8 @@ import com.echoes.web.domain.port.MediaStorage;
 import com.echoes.web.domain.repository.MediaItemRepository;
 import com.echoes.web.domain.service.CapturedAtResolver;
 import com.echoes.web.domain.service.MediaTypeResolver;
-import com.echoes.web.infrastructure.media.MediaMetadataExtractor;
-import com.echoes.web.infrastructure.media.ThumbnailGenerator;
+import com.echoes.web.domain.port.MediaMetadataExtractor;
+import com.echoes.web.domain.port.ThumbnailGenerator;
 import com.echoes.web.infrastructure.storage.StorageKeys;
 
 import lombok.RequiredArgsConstructor;

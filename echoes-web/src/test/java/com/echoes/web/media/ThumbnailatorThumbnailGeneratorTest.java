@@ -1,7 +1,7 @@
 package com.echoes.web.media;
 
 import com.echoes.web.infrastructure.media.MediaProperties;
-import com.echoes.web.infrastructure.media.ThumbnailGenerator;
+import com.echoes.web.infrastructure.media.ThumbnailatorThumbnailGenerator;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.core.io.ByteArrayResource;
@@ -15,10 +15,10 @@ import javax.imageio.ImageIO;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-class ThumbnailGeneratorTest {
+class ThumbnailatorThumbnailGeneratorTest {
 
-    private final ThumbnailGenerator generator =
-            new ThumbnailGenerator(new MediaProperties(512, 0.8f, ZoneId.of("Asia/Shanghai")));
+    private final ThumbnailatorThumbnailGenerator generator =
+            new ThumbnailatorThumbnailGenerator(new MediaProperties(512, 0.8f, ZoneId.of("Asia/Shanghai")));
 
     @Test
     void 大图应被等比缩到长边不超过配置上限() throws IOException {

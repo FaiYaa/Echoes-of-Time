@@ -1,5 +1,7 @@
 package com.echoes.web.infrastructure.media;
 
+import com.echoes.web.domain.port.MediaMetadataExtractor;
+
 import com.echoes.web.domain.model.media.MediaMetadata;
 import com.echoes.web.infrastructure.media.MediaProperties;
 
@@ -33,10 +35,11 @@ import java.util.TimeZone;
 @Slf4j
 @Component
 @RequiredArgsConstructor
-public class MediaMetadataExtractor {
+public class ExifMediaMetadataExtractor implements MediaMetadataExtractor {
 
     private final MediaProperties mediaProperties;
 
+    @Override
     public MediaMetadata extract(InputStreamSource content) {
         try (InputStream in = content.getInputStream()) {
             Metadata metadata = ImageMetadataReader.readMetadata(in);
