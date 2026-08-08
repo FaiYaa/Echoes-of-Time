@@ -1,7 +1,14 @@
 package com.echoes.web.infrastructure.storage;
 
 import com.echoes.common.exception.BusinessException;
+import com.echoes.web.domain.model.media.ImageTransform;
+import com.echoes.web.domain.model.media.MediaObjectContent;
+import com.echoes.web.domain.model.media.ObjectPurpose;
+import com.echoes.web.domain.model.media.SignedObjectRequest;
 import com.echoes.web.domain.model.media.StagedContent;
+import com.echoes.web.domain.model.media.StoredObject;
+import com.echoes.web.domain.model.media.UploadTarget;
+import com.echoes.web.testsupport.MediaTestFixtures;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -10,12 +17,21 @@ import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.Resource;
 
 import java.io.IOException;
+import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.time.Duration;
+import java.util.HashMap;
+import java.util.HexFormat;
+import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class LocalMediaStorageTest {
@@ -23,6 +39,8 @@ class LocalMediaStorageTest {
     /** "echoes" 的 SHA-256。 */
     private static final String ECHOES_SHA256 =
             "6bba5d7bf67384b73fc8912e29a91ef16dd843ac8efc08e98c7aedeb4295ca73";
+
+    private static final String BASE_URL = "http://localhost:8080";
 
     @TempDir
     Path root;
@@ -32,7 +50,12 @@ class LocalMediaStorageTest {
     @BeforeEach
     void setUp() {
         StorageProperties properties = new StorageProperties();
+        properties.setProvider("local");
+        properties.setUploadUrlTtl(Duration.ofMinutes(15));
+        properties.setDownloadUrlTtl(Duration.ofHours(6));
         properties.getLocal().setRoot(root);
+        properties.getLocal().setPublicBaseUrl(BASE_URL);
+        properties.getLocal().setSigningSecret("test-secret-at-least-32-bytes-long-ok");
         storage = new LocalMediaStorage(properties);
         storage.prepareDirectories();
     }
@@ -42,6 +65,220 @@ class LocalMediaStorageTest {
             return files.count();
         }
     }
+
+    private long derivedFileCount(int maxEdge) throws IOException {
+        try (Stream<Path> files = Files.list(root.resolve("derived").resolve(String.valueOf(maxEdge)))) {
+            return files.count();
+        }
+    }
+
+    private static String sha256Hex(byte[] content) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(content));
+        } catch (NoSuchAlgorithmException ex) {
+            throw new IllegalStateException(ex);
+        }
+    }
+
+    /** 把签发出来的 URL 拆成查询参数，模拟 Task 6 的控制器拿到的（已解码的）值。 */
+    private static Map<String, String> queryParams(String url) {
+        Map<String, String> params = new HashMap<>();
+        String query = url.substring(url.indexOf('?') + 1);
+        for (String pair : query.split("&")) {
+            int eq = pair.indexOf('=');
+            params.put(pair.substring(0, eq), URLDecoder.decode(pair.substring(eq + 1), StandardCharsets.UTF_8));
+        }
+        return params;
+    }
+
+    // ===== URL 直传路径 =====
+
+    @Test
+    void 签发上传URL应含签名与过期参数且对象键内容寻址() {
+        UploadTarget target = storage.issueUpload(7L, ECHOES_SHA256, "jpg", "image/jpeg", ObjectPurpose.ORIGINAL);
+
+        assertThat(target.getUrl()).startsWith(BASE_URL).contains("/media/o/")
+                .contains("expires=").contains("sig=");
+        assertThat(target.getObjectKey()).startsWith("originals/").contains(ECHOES_SHA256).endsWith(".jpg");
+        assertThat(target.getUrl()).contains(target.getObjectKey());
+        assertThat(target.getMethod()).isEqualTo("PUT");
+        assertThat(target.getHeaders()).containsEntry("Content-Type", "image/jpeg");
+        assertThat(target.getExpiresAt()).isNotNull();
+    }
+
+    @Test
+    void 封面帧的对象键应落在posters前缀下() {
+        UploadTarget target = storage.issueUpload(7L, ECHOES_SHA256, "jpg", "image/jpeg", ObjectPurpose.POSTER);
+
+        assertThat(target.getObjectKey()).startsWith("posters/").contains(ECHOES_SHA256);
+    }
+
+    @Test
+    void 自己签发的上传URL应能被自己验签通过() {
+        UploadTarget target = storage.issueUpload(7L, ECHOES_SHA256, "jpg", "image/jpeg", ObjectPurpose.ORIGINAL);
+
+        // 从签发的 URL 里把参数解析出来再验签：这正是 Task 6 控制器做的事
+        Map<String, String> params = queryParams(target.getUrl());
+        SignedObjectRequest request = new SignedObjectRequest(target.getObjectKey(), "PUT", null,
+                Long.parseLong(params.get("expires")), params.get("sig"));
+
+        assertThatCode(() -> storage.verify(request)).doesNotThrowAnyException();
+    }
+
+    @Test
+    void 自己签发的缩略图URL应能被自己验签通过() {
+        String objectKey = storage.issueUpload(7L, ECHOES_SHA256, "jpg", "image/jpeg", ObjectPurpose.ORIGINAL)
+                .getObjectKey();
+
+        String url = storage.issueThumbnailUrl(objectKey, 512).orElseThrow();
+
+        // process 的值里有逗号，URL 里是编码过的；控制器从 @RequestParam 拿到的是解码后的原值，
+        // 签名必须以原值为准，否则两头永远对不上
+        Map<String, String> params = queryParams(url);
+        assertThat(params.get("process")).isEqualTo("resize,512");
+        assertThat(url).doesNotContain("process=resize,512");
+        SignedObjectRequest request = new SignedObjectRequest(objectKey, "GET",
+                ImageTransform.ofQuery(params.get("process")),
+                Long.parseLong(params.get("expires")), params.get("sig"));
+
+        assertThatCode(() -> storage.verify(request)).doesNotThrowAnyException();
+    }
+
+    @Test
+    void 自己签发的下载URL应能被自己验签通过() {
+        String objectKey = storage.issueUpload(7L, ECHOES_SHA256, "jpg", "image/jpeg", ObjectPurpose.ORIGINAL)
+                .getObjectKey();
+
+        String url = storage.issueDownloadUrl(objectKey);
+
+        Map<String, String> params = queryParams(url);
+        SignedObjectRequest request = new SignedObjectRequest(objectKey, "GET", null,
+                Long.parseLong(params.get("expires")), params.get("sig"));
+
+        assertThatCode(() -> storage.verify(request)).doesNotThrowAnyException();
+    }
+
+    @Test
+    void 接收与键内哈希相符的内容应落盘并能原样读出() throws IOException {
+        byte[] content = "echoes".getBytes(StandardCharsets.UTF_8);
+        String objectKey = storage.issueUpload(7L, ECHOES_SHA256, "jpg", "image/jpeg", ObjectPurpose.ORIGINAL)
+                .getObjectKey();
+
+        StoredObject stored = storage.receive(objectKey, new ByteArrayResource(content));
+
+        assertThat(stored.getObjectKey()).isEqualTo(objectKey);
+        assertThat(stored.getSha256Hex()).isEqualTo(ECHOES_SHA256);
+        assertThat(stored.getSize()).isEqualTo(content.length);
+        assertThat(storage.load(objectKey).getContentAsByteArray()).isEqualTo(content);
+        assertThat(stagingFileCount()).isZero();
+    }
+
+    @Test
+    void 接收与键内哈希不符的内容应拒收且不留下任何文件() throws IOException {
+        String objectKey = storage.issueUpload(7L, ECHOES_SHA256, "jpg", "image/jpeg", ObjectPurpose.ORIGINAL)
+                .getObjectKey();
+
+        assertThatThrownBy(() -> storage.receive(objectKey,
+                new ByteArrayResource("被掉包的内容".getBytes(StandardCharsets.UTF_8))))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode().getCode())
+                        .isEqualTo("MEDIA_4003"));
+
+        assertThat(storage.exists(objectKey)).isFalse();
+        assertThat(stagingFileCount()).isZero();
+    }
+
+    @Test
+    void 校验未上传的对象应抛出尚未上传() {
+        assertThatThrownBy(() -> storage.requireUploaded("originals/7/6b/ba/" + ECHOES_SHA256 + ".jpg", ECHOES_SHA256))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode().getCode())
+                        .isEqualTo("STORAGE_3005"));
+    }
+
+    @Test
+    void 校验已上传但哈希不符的对象应抛出哈希不一致() {
+        String objectKey = storage.issueUpload(7L, ECHOES_SHA256, "jpg", "image/jpeg", ObjectPurpose.ORIGINAL)
+                .getObjectKey();
+        storage.receive(objectKey, new ByteArrayResource("echoes".getBytes(StandardCharsets.UTF_8)));
+
+        assertThatThrownBy(() -> storage.requireUploaded(objectKey, "0".repeat(64)))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode().getCode())
+                        .isEqualTo("MEDIA_4003"));
+    }
+
+    @Test
+    void 校验已上传且哈希相符的对象应返回对象信息() {
+        String objectKey = storage.issueUpload(7L, ECHOES_SHA256, "jpg", "image/jpeg", ObjectPurpose.ORIGINAL)
+                .getObjectKey();
+        storage.receive(objectKey, new ByteArrayResource("echoes".getBytes(StandardCharsets.UTF_8)));
+
+        // 大小写不敏感：客户端算出来的哈希可能是大写
+        StoredObject stored = storage.requireUploaded(objectKey, ECHOES_SHA256.toUpperCase());
+
+        assertThat(stored.getObjectKey()).isEqualTo(objectKey);
+        assertThat(stored.getSha256Hex()).isEqualTo(ECHOES_SHA256);
+        assertThat(stored.getSize()).isEqualTo(6);
+    }
+
+    @Test
+    void 不带处理参数读取应返回原内容且ETag为内容哈希() throws IOException {
+        byte[] content = "echoes".getBytes(StandardCharsets.UTF_8);
+        String objectKey = storage.issueUpload(7L, ECHOES_SHA256, "jpg", "image/jpeg", ObjectPurpose.ORIGINAL)
+                .getObjectKey();
+        storage.receive(objectKey, new ByteArrayResource(content));
+
+        MediaObjectContent read = storage.read(objectKey, null);
+
+        assertThat(read.getResource().getContentAsByteArray()).isEqualTo(content);
+        assertThat(read.getContentType()).isEqualTo("image/jpeg");
+        assertThat(read.getFilename()).isEqualTo(ECHOES_SHA256 + ".jpg");
+        assertThat(read.getEtag()).isEqualTo(ECHOES_SHA256);
+    }
+
+    @Test
+    void 派生图应首次生成之后复用缓存() throws IOException {
+        byte[] jpeg = MediaTestFixtures.jpeg(1200, 800);
+        String hash = sha256Hex(jpeg);
+        String objectKey = storage.issueUpload(7L, hash, "jpg", "image/jpeg", ObjectPurpose.ORIGINAL).getObjectKey();
+        storage.receive(objectKey, new ByteArrayResource(jpeg));
+
+        MediaObjectContent first = storage.read(objectKey, new ImageTransform(512));
+
+        assertThat(first.getContentType()).isEqualTo("image/jpeg");
+        assertThat(first.getEtag()).isEqualTo(hash + "-512");
+        assertThat(first.getResource().getContentAsByteArray()).isNotEmpty().isNotEqualTo(jpeg);
+        assertThat(derivedFileCount(512)).isEqualTo(1);
+        byte[] firstBytes = first.getResource().getContentAsByteArray();
+
+        MediaObjectContent second = storage.read(objectKey, new ImageTransform(512));
+
+        // 第二次必须直接命中缓存：既没多出文件，字节也与第一次完全一致
+        assertThat(derivedFileCount(512)).isEqualTo(1);
+        assertThat(second.getResource().getContentAsByteArray()).isEqualTo(firstBytes);
+    }
+
+    @Test
+    void 缩略图URL对可解码的图片才签发() {
+        Optional<String> jpg = storage.issueThumbnailUrl("originals/7/6b/ba/" + ECHOES_SHA256 + ".jpg", 512);
+        Optional<String> mp4 = storage.issueThumbnailUrl("originals/7/6b/ba/" + ECHOES_SHA256 + ".mp4", 512);
+        Optional<String> heic = storage.issueThumbnailUrl("originals/7/6b/ba/" + ECHOES_SHA256 + ".heic", 512);
+
+        assertThat(jpg).isPresent();
+        assertThat(jpg.get()).contains("process=").contains("sig=").startsWith(BASE_URL);
+        // Java 解不开视频与 HEIC，调用方据此回退到客户端上传的封面帧
+        assertThat(mp4).isEmpty();
+        assertThat(heic).isEmpty();
+    }
+
+    @Test
+    void provider应返回local() {
+        assertThat(storage.provider()).isEqualTo("local");
+        assertThat(LocalMediaStorage.PROVIDER).isEqualTo("local");
+    }
+
+    // ===== 老的 multipart 路径（Task 9 前必须保持可用）=====
 
     @Test
     void 暂存时应算出内容的SHA256与字节数() {
