@@ -1,5 +1,7 @@
 package com.echoes.web.infrastructure.storage;
 
+import com.echoes.web.domain.model.media.ImageTransform;
+
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -39,5 +41,29 @@ class StorageKeysTest {
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> StorageKeys.original(1L, HASH, ""))
                 .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void 封面帧键应单独一棵树且固定jpg() {
+        assertThat(StorageKeys.poster(12L, HASH)).isEqualTo("posters/12/6b/ba/" + HASH + ".jpg");
+    }
+
+    @Test
+    void 派生图键应同时区分源对象与处理参数() {
+        String source = StorageKeys.original(12L, HASH, "jpg");
+
+        String small = StorageKeys.derived(source, new ImageTransform(256));
+        String large = StorageKeys.derived(source, new ImageTransform(512));
+
+        assertThat(small).startsWith("derived/").isNotEqualTo(large);
+        assertThat(large).contains("512");
+    }
+
+    @Test
+    void 同源同参数的派生键应稳定可复现() {
+        String source = StorageKeys.original(12L, HASH, "jpg");
+
+        assertThat(StorageKeys.derived(source, new ImageTransform(512)))
+                .isEqualTo(StorageKeys.derived(source, new ImageTransform(512)));
     }
 }
