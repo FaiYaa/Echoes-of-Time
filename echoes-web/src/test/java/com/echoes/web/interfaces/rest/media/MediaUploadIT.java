@@ -1,7 +1,9 @@
-package com.echoes.web.media;
+package com.echoes.web.interfaces.rest.media;
 
 import com.echoes.web.domain.model.media.CapturedAtSource;
 import com.echoes.web.domain.model.media.MediaItem;
+import com.echoes.web.testsupport.MediaIntegrationTestSupport;
+import com.echoes.web.testsupport.MediaTestFixtures;
 
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.Test;

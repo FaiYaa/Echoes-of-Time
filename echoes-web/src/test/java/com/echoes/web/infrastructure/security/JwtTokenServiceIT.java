@@ -1,4 +1,4 @@
-package com.echoes.web.security;
+package com.echoes.web.infrastructure.security;
 
 import com.echoes.common.constants.SecurityConstants;
 import com.echoes.web.domain.model.user.UserRole;

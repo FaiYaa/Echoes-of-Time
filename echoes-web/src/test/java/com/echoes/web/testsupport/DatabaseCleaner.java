@@ -1,4 +1,4 @@
-package com.echoes.web.support;
+package com.echoes.web.testsupport;
 
 import jakarta.persistence.EntityManager;
 import lombok.RequiredArgsConstructor;

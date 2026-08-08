@@ -1,4 +1,4 @@
-package com.echoes.web.media;
+package com.echoes.web.infrastructure.persistence;
 
 import com.echoes.web.domain.model.media.CapturedAtSource;
 import com.echoes.web.domain.model.media.MediaItem;
@@ -7,7 +7,7 @@ import com.echoes.web.domain.model.user.UserAccount;
 import com.echoes.web.domain.model.user.UserRole;
 import com.echoes.web.domain.repository.MediaItemRepository;
 import com.echoes.web.domain.repository.UserAccountRepository;
-import com.echoes.web.support.DatabaseCleaner;
+import com.echoes.web.testsupport.DatabaseCleaner;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;

@@ -1,4 +1,4 @@
-package com.echoes.web.storage;
+package com.echoes.web.infrastructure.storage;
 
 import com.echoes.web.infrastructure.storage.StorageKeys;
 

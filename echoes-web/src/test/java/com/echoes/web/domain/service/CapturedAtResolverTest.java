@@ -1,4 +1,4 @@
-package com.echoes.web.media;
+package com.echoes.web.domain.service;
 
 import com.echoes.web.domain.model.media.CapturedAtSource;
 import com.echoes.web.domain.service.CapturedAtResolver;

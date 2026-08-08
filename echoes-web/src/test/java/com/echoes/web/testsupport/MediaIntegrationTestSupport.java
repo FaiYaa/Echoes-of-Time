@@ -1,10 +1,9 @@
-package com.echoes.web.media;
+package com.echoes.web.testsupport;
 
 import com.echoes.web.domain.model.user.UserAccount;
 import com.echoes.web.domain.model.user.UserRole;
 import com.echoes.web.domain.repository.MediaItemRepository;
 import com.echoes.web.domain.repository.UserAccountRepository;
-import com.echoes.web.support.DatabaseCleaner;
 
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.BeforeEach;
@@ -35,7 +34,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @AutoConfigureMockMvc
 @TestPropertySource(properties = "echoes.storage.root=${java.io.tmpdir}/echoes-of-time-test/media")
-abstract class MediaIntegrationTestSupport {
+public abstract class MediaIntegrationTestSupport {
 
     protected static final String MOM = "family_mom";
     protected static final String DAD = "family_dad";

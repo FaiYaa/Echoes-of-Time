@@ -1,8 +1,9 @@
-package com.echoes.web.media;
+package com.echoes.web.infrastructure.media;
 
 import com.echoes.web.domain.model.media.MediaMetadata;
 import com.echoes.web.infrastructure.media.ExifMediaMetadataExtractor;
 import com.echoes.web.infrastructure.media.MediaProperties;
+import com.echoes.web.testsupport.MediaTestFixtures;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.core.io.ByteArrayResource;

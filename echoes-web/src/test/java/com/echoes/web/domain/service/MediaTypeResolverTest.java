@@ -1,4 +1,4 @@
-package com.echoes.web.media;
+package com.echoes.web.domain.service;
 
 import com.echoes.common.exception.BusinessException;
 import com.echoes.web.domain.model.media.MediaKind;

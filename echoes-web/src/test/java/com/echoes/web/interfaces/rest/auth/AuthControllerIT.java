@@ -1,9 +1,9 @@
-package com.echoes.web.auth;
+package com.echoes.web.interfaces.rest.auth;
 
 import com.echoes.web.domain.model.user.UserAccount;
 import com.echoes.web.domain.model.user.UserRole;
 import com.echoes.web.domain.repository.UserAccountRepository;
-import com.echoes.web.support.DatabaseCleaner;
+import com.echoes.web.testsupport.DatabaseCleaner;
 
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.BeforeEach;
