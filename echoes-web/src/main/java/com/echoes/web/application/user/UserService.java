@@ -10,7 +10,6 @@ import com.echoes.web.domain.repository.UserAccountRepository;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.data.domain.Sort;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -35,7 +34,7 @@ public class UserService {
 
     @Transactional(readOnly = true)
     public List<UserProfile> listAccounts() {
-        return userAccountRepository.findAll(Sort.by(Sort.Direction.ASC, "id")).stream()
+        return userAccountRepository.findAllOrderById().stream()
                 .map(UserProfile::from)
                 .toList();
     }

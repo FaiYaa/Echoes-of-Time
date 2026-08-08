@@ -9,7 +9,6 @@ import com.echoes.web.domain.model.media.MediaItem;
 import com.echoes.web.domain.repository.MediaItemRepository;
 
 import lombok.RequiredArgsConstructor;
-import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
@@ -34,7 +33,7 @@ public class MediaQueryService {
     @Transactional(readOnly = true)
     public MediaPage list(Long ownerId, String cursor, Integer size) {
         int pageSize = normalizeSize(size);
-        Limit limit = Limit.of(pageSize + 1);
+        int limit = pageSize + 1;
 
         List<MediaItem> rows;
         if (StringUtils.hasText(cursor)) {

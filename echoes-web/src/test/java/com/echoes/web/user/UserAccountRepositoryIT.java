@@ -35,7 +35,7 @@ class UserAccountRepositoryIT {
         account.setNickname("小回声");
         account.setRole(UserRole.USER);
 
-        UserAccount saved = userAccountRepository.saveAndFlush(account);
+        UserAccount saved = userAccountRepository.save(account);
 
         assertThat(saved.getId()).isNotNull();
         assertThat(saved.getCreatedAt()).isNotNull();
