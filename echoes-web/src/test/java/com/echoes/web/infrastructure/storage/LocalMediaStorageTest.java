@@ -18,7 +18,7 @@ import java.util.stream.Stream;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-class LocalFileSystemMediaStorageTest {
+class LocalMediaStorageTest {
 
     /** "echoes" 的 SHA-256。 */
     private static final String ECHOES_SHA256 =
@@ -27,13 +27,13 @@ class LocalFileSystemMediaStorageTest {
     @TempDir
     Path root;
 
-    private LocalFileSystemMediaStorage storage;
+    private LocalMediaStorage storage;
 
     @BeforeEach
     void setUp() {
         StorageProperties properties = new StorageProperties();
         properties.getLocal().setRoot(root);
-        storage = new LocalFileSystemMediaStorage(properties);
+        storage = new LocalMediaStorage(properties);
         storage.prepareDirectories();
     }
 

@@ -28,7 +28,7 @@ import java.util.UUID;
 @Slf4j
 @Component
 @RequiredArgsConstructor
-public class LocalFileSystemMediaStorage implements MediaStorage {
+public class LocalMediaStorage implements MediaStorage {
 
     private static final String STAGING_PREFIX = "staging";
     private static final String DIGEST_ALGORITHM = "SHA-256";
