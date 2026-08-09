@@ -152,6 +152,12 @@ class MediaQueryIT extends MediaIntegrationTestSupport {
                 .andExpect(jsonPath("$.code").value("MEDIA_4004"));
     }
 
+    /**
+     * {@code thumbnailReady} 现在等价于「客户端上传过封面帧」。
+     *
+     * <p>JPEG 的客户端不会传封面帧（服务端解得开原图），所以这里是 false——直传之后
+     * 服务端不再生成任何缩略图。Task 8 会把这个字段换成按需派生的 {@code thumbnailUrl}。
+     */
     @Test
     void 列表项应带客户端布局所需的尺寸与缩略图标记且不泄漏存储细节() throws Exception {
         uploadJpeg(MOM, "SIZED.jpg", 800, 400, "2020-01-01T00:00:00Z");
@@ -160,7 +166,7 @@ class MediaQueryIT extends MediaIntegrationTestSupport {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.items[0].width").value(800))
                 .andExpect(jsonPath("$.data.items[0].height").value(400))
-                .andExpect(jsonPath("$.data.items[0].thumbnailReady").value(true))
+                .andExpect(jsonPath("$.data.items[0].thumbnailReady").value(false))
                 .andExpect(jsonPath("$.data.items[0].contentHash").isNotEmpty())
                 .andExpect(jsonPath("$.data.items[0].storageKey").doesNotExist())
                 .andExpect(jsonPath("$.data.items[0].thumbnailKey").doesNotExist());

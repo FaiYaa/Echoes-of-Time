@@ -11,15 +11,21 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
-import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
-import org.springframework.test.web.servlet.request.MockMultipartHttpServletRequestBuilder;
+import org.springframework.test.web.servlet.ResultActions;
 
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import java.net.URI;
+import java.security.MessageDigest;
+import java.util.HexFormat;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.StringJoiner;
+
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
@@ -84,23 +90,94 @@ public abstract class MediaIntegrationTestSupport {
         return JsonPath.read(result.getResponse().getContentAsString(), "$.data.accessToken");
     }
 
-    protected MockMultipartFile jpegPart(String name, String filename, int width, int height) {
-        return new MockMultipartFile(name, filename, "image/jpeg", MediaTestFixtures.jpeg(width, height));
+    /** 内容的 SHA-256（小写十六进制），三步流程里到处要用。 */
+    protected static String sha256(byte[] content) throws Exception {
+        return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(content));
+    }
+
+    // ===== 三步上传流程的三块积木 =====
+
+    /** 第一步：申请上传票据，返回整个响应 JSON。 */
+    protected String issueUploadTicket(String token, String filename, byte[] content, boolean needPoster)
+            throws Exception {
+        String body = """
+                {"contentHash":"%s","filename":"%s","fileSize":%d,"needPoster":%b}
+                """.formatted(sha256(content), filename, content.length, needPoster);
+        return mockMvc.perform(post("/api/media/uploads")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+    }
+
+    /** 第二步：把字节 PUT 到签名 URL 上。URL 自带鉴权，不需要 JWT。 */
+    protected ResultActions putObject(String signedUrl, byte[] content) throws Exception {
+        return mockMvc.perform(put(URI.create(signedUrl)).content(content));
+    }
+
+    /** 第三步：提交入库。不加断言，负向用例可以直接接着断错误码。 */
+    protected ResultActions commitMedia(String token, String json) throws Exception {
+        return mockMvc.perform(post("/api/media")
+                .header("Authorization", "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(json));
+    }
+
+    /** 提交入库的请求体；值为 null 的字段整个不出现，模拟客户端不传该字段。 */
+    protected String commitJson(String objectKey, String contentHash, String filename,
+                                String capturedAt, String posterObjectKey) {
+        Map<String, String> fields = new LinkedHashMap<>();
+        fields.put("objectKey", objectKey);
+        fields.put("contentHash", contentHash);
+        fields.put("filename", filename);
+        fields.put("capturedAt", capturedAt);
+        fields.put("posterObjectKey", posterObjectKey);
+
+        StringJoiner json = new StringJoiner(",", "{", "}");
+        fields.forEach((name, value) -> {
+            if (value != null) {
+                json.add("\"%s\":\"%s\"".formatted(name, value));
+            }
+        });
+        return json.toString();
+    }
+
+    // ===== 三步串起来 =====
+
+    /**
+     * 走完整的三步流程上传一份内容，返回提交接口的响应 JSON。
+     *
+     * <p>票据已命中去重时不再 PUT，直接提交——这正是客户端重试时会走到的路径。
+     *
+     * @param withPoster 是否额外上传封面帧。<b>封面帧传的是原文件的字节</b>：本地对象端点要求
+     *                   PUT 的内容哈希等于对象键内嵌的哈希，而封面帧键内嵌的正是原文件的哈希，
+     *                   所以 IT 里没法给它传一份不一样的图（见 task-7 报告里记的这条顾虑）
+     */
+    protected String upload(String username, String filename, byte[] content, String capturedAt,
+                            boolean withPoster) throws Exception {
+        String token = tokenOf(username);
+        String ticket = issueUploadTicket(token, filename, content, withPoster);
+
+        String objectKey = JsonPath.read(ticket, "$.data.objectKey");
+        String posterObjectKey = null;
+        if (!JsonPath.<Boolean>read(ticket, "$.data.alreadyExists")) {
+            putObject(JsonPath.read(ticket, "$.data.upload.url"), content).andExpect(status().isOk());
+            if (withPoster) {
+                posterObjectKey = JsonPath.read(ticket, "$.data.posterUpload.objectKey");
+                putObject(JsonPath.read(ticket, "$.data.posterUpload.url"), content)
+                        .andExpect(status().isOk());
+            }
+        }
+
+        return commitMedia(token, commitJson(objectKey, sha256(content), filename, capturedAt, posterObjectKey))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
     }
 
     /** 上传一张 JPEG 并返回响应 JSON，供各用例自行断言。 */
     protected String uploadJpeg(String username, String filename, int width, int height, String capturedAt)
             throws Exception {
-        MockMultipartHttpServletRequestBuilder request = multipart("/api/media")
-                .file(jpegPart("file", filename, width, height));
-        request.header("Authorization", "Bearer " + tokenOf(username));
-        if (capturedAt != null) {
-            request.param("capturedAt", capturedAt);
-        }
-        return mockMvc.perform(request)
-                .andExpect(status().isOk())
-                .andReturn()
-                .getResponse()
-                .getContentAsString();
+        return upload(username, filename, MediaTestFixtures.jpeg(width, height), capturedAt, false);
     }
 }

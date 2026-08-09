@@ -2,27 +2,58 @@ package com.echoes.web.interfaces.rest.media;
 
 import com.echoes.web.domain.model.media.CapturedAtSource;
 import com.echoes.web.domain.model.media.MediaItem;
+import com.echoes.web.domain.model.media.UploadTicketStatus;
+import com.echoes.web.domain.repository.MediaUploadTicketRepository;
 import com.echoes.web.testsupport.MediaIntegrationTestSupport;
 import com.echoes.web.testsupport.MediaTestFixtures;
 
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.Test;
-import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.MediaType;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.within;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+/**
+ * 提交入库 {@code POST /api/media} 的集成测试。
+ *
+ * <p>字节不经过本服务，所以这里的重头戏是<b>提交时的两道校验</b>：对象键必须属于当前用户
+ * （否则能把别人的照片挂到自己名下），以及对象必须真的躺在存储里且内容哈希相符
+ * （否则库里会出现指向空气、或指向坏字节的记录）。
+ */
 class MediaUploadIT extends MediaIntegrationTestSupport {
 
+    private static final String LOCAL_PROVIDER = "local";
+
+    @Autowired
+    private MediaUploadTicketRepository mediaUploadTicketRepository;
+
+    /** 申请票据并把字节 PUT 上去，返回对象键——提交用例的公共前置。 */
+    private String uploadObject(String token, String filename, byte[] content) throws Exception {
+        String ticket = issueUploadTicket(token, filename, content, false);
+        putObject(JsonPath.read(ticket, "$.data.upload.url"), content).andExpect(status().isOk());
+        return JsonPath.read(ticket, "$.data.objectKey");
+    }
+
+    // ===== 1. 完整走通三步 =====
+
     @Test
-    void 上传照片应入库并返回媒体信息() throws Exception {
-        String body = uploadJpeg(MOM, "IMG_0001.jpg", 800, 600, "2019-05-01T08:30:00Z");
+    void 申请票据后PUT字节再提交应入库并返回媒体信息() throws Exception {
+        byte[] content = MediaTestFixtures.jpeg(800, 600);
+        String token = tokenOf(MOM);
+        String objectKey = uploadObject(token, "IMG_0001.jpg", content);
+
+        String body = commitMedia(token,
+                commitJson(objectKey, sha256(content), "IMG_0001.jpg", "2019-05-01T08:30:00Z", null))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
 
         assertThat((Boolean) JsonPath.read(body, "$.success")).isTrue();
         assertThat((String) JsonPath.read(body, "$.data.item.kind")).isEqualTo("IMAGE");
@@ -30,59 +61,42 @@ class MediaUploadIT extends MediaIntegrationTestSupport {
         assertThat((String) JsonPath.read(body, "$.data.item.contentType")).isEqualTo("image/jpeg");
         assertThat((Integer) JsonPath.read(body, "$.data.item.width")).isEqualTo(800);
         assertThat((Integer) JsonPath.read(body, "$.data.item.height")).isEqualTo(600);
-        assertThat((Boolean) JsonPath.read(body, "$.data.item.thumbnailReady")).isTrue();
         assertThat((Boolean) JsonPath.read(body, "$.data.deduplicated")).isFalse();
         assertThat(mediaItemRepository.count()).isEqualTo(1);
     }
 
+    /** 文件大小以存储里实测的为准：客户端从头到尾没机会声明它。 */
     @Test
-    void 原文件应字节级原样保存() throws Exception {
-        byte[] original = MediaTestFixtures.jpeg(400, 300);
+    void 入库的文件大小应等于存储里对象的真实大小() throws Exception {
+        byte[] content = MediaTestFixtures.jpeg(400, 300);
+        String token = tokenOf(MOM);
+        String objectKey = uploadObject(token, "IMG_0002.jpg", content);
 
-        mockMvc.perform(multipart("/api/media")
-                        .file(new MockMultipartFile("file", "IMG_0002.jpg", "image/jpeg", original))
-                        .header("Authorization", "Bearer " + tokenOf(MOM)))
+        commitMedia(token, commitJson(objectKey, sha256(content), "IMG_0002.jpg", null, null))
                 .andExpect(status().isOk());
 
         MediaItem saved = mediaItemRepository.findAll().getFirst();
-        assertThat(saved.getFileSize()).isEqualTo(original.length);
+        assertThat(saved.getFileSize()).isEqualTo(content.length);
+        assertThat(saved.getStorageKey()).isEqualTo(objectKey);
         // 内容寻址：存储键里的哈希就是原始字节的哈希
         assertThat(saved.getStorageKey()).contains(saved.getContentHash());
     }
 
-    @Test
-    void 客户端给的拍摄时间应被采纳以便老照片排在历史位置() throws Exception {
-        uploadJpeg(MOM, "OLD.jpg", 100, 100, "2011-03-11T05:46:00Z");
-
-        MediaItem saved = mediaItemRepository.findAll().getFirst();
-        assertThat(saved.getCapturedAt()).isEqualTo(Instant.parse("2011-03-11T05:46:00Z"));
-        assertThat(saved.getCapturedAtSource()).isEqualTo(CapturedAtSource.CLIENT);
-    }
+    // ===== 2. 幂等 =====
 
     @Test
-    void 没有任何拍摄时间来源时应退回上传时刻() throws Exception {
-        uploadJpeg(MOM, "NOMETA.jpg", 100, 100, null);
-
-        MediaItem saved = mediaItemRepository.findAll().getFirst();
-        assertThat(saved.getCapturedAtSource()).isEqualTo(CapturedAtSource.FALLBACK);
-        assertThat(saved.getCapturedAt()).isCloseTo(Instant.now(), within(60, ChronoUnit.SECONDS));
-    }
-
-    @Test
-    void 重复上传同一份内容应幂等且不新增记录() throws Exception {
+    void 重复提交同一对象应幂等且不新增记录() throws Exception {
         byte[] content = MediaTestFixtures.jpeg(320, 240);
         String token = tokenOf(MOM);
+        String objectKey = uploadObject(token, "SAME.jpg", content);
+        String json = commitJson(objectKey, sha256(content), "SAME.jpg", null, null);
 
-        String first = mockMvc.perform(multipart("/api/media")
-                        .file(new MockMultipartFile("file", "SAME.jpg", "image/jpeg", content))
-                        .header("Authorization", "Bearer " + token))
+        String first = commitMedia(token, json)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.deduplicated").value(false))
                 .andReturn().getResponse().getContentAsString();
 
-        String second = mockMvc.perform(multipart("/api/media")
-                        .file(new MockMultipartFile("file", "SAME_COPY.jpg", "image/jpeg", content))
-                        .header("Authorization", "Bearer " + token))
+        String second = commitMedia(token, json)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.deduplicated").value(true))
                 .andReturn().getResponse().getContentAsString();
@@ -93,13 +107,13 @@ class MediaUploadIT extends MediaIntegrationTestSupport {
     }
 
     @Test
-    void 两个用户上传同一份内容应各自拥有一条记录() throws Exception {
+    void 两个用户提交同一份内容应各自拥有一条记录() throws Exception {
         byte[] content = MediaTestFixtures.jpeg(120, 120);
 
         for (String user : new String[]{MOM, DAD}) {
-            mockMvc.perform(multipart("/api/media")
-                            .file(new MockMultipartFile("file", "SHARED.jpg", "image/jpeg", content))
-                            .header("Authorization", "Bearer " + tokenOf(user)))
+            String token = tokenOf(user);
+            String objectKey = uploadObject(token, "SHARED.jpg", content);
+            commitMedia(token, commitJson(objectKey, sha256(content), "SHARED.jpg", null, null))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.deduplicated").value(false));
         }
@@ -109,66 +123,176 @@ class MediaUploadIT extends MediaIntegrationTestSupport {
                 .containsExactlyInAnyOrder(ownerId(MOM), ownerId(DAD));
     }
 
+    // ===== 3. 对象还没传上来 =====
+
     @Test
-    void 客户端声明的哈希与实际内容不符应被拒绝且不入库() throws Exception {
-        mockMvc.perform(multipart("/api/media")
-                        .file(jpegPart("file", "BROKEN.jpg", 100, 100))
-                        .param("contentHash", "0".repeat(64))
-                        .header("Authorization", "Bearer " + tokenOf(MOM)))
+    void 没有PUT字节就提交应返回409且不入库() throws Exception {
+        byte[] content = MediaTestFixtures.jpeg(150, 150);
+        String token = tokenOf(MOM);
+        // 只申请票据，不 PUT
+        String ticket = issueUploadTicket(token, "NOT_UPLOADED.jpg", content, false);
+        String objectKey = JsonPath.read(ticket, "$.data.objectKey");
+
+        commitMedia(token, commitJson(objectKey, sha256(content), "NOT_UPLOADED.jpg", null, null))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("STORAGE_3005"));
+
+        assertThat(mediaItemRepository.count()).isZero();
+    }
+
+    // ===== 4. 对象键归属 =====
+
+    @Test
+    void 提交别人的对象键应返回403且不入库() throws Exception {
+        byte[] content = MediaTestFixtures.jpeg(160, 160);
+        // 爸爸自己老老实实传完了，妈妈拿他的对象键来提交
+        String dadObjectKey = uploadObject(tokenOf(DAD), "HIS.jpg", content);
+
+        commitMedia(tokenOf(MOM), commitJson(dadObjectKey, sha256(content), "HIS.jpg", null, null))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("MEDIA_4007"));
+
+        assertThat(mediaItemRepository.count()).isZero();
+    }
+
+    @Test
+    void 提交别人的封面帧对象键同样应返回403() throws Exception {
+        byte[] content = MediaTestFixtures.jpeg(161, 161);
+        String momToken = tokenOf(MOM);
+        String objectKey = uploadObject(momToken, "MINE.jpg", content);
+        String dadPosterKey = "posters/%d/ab/cd/%s.jpg".formatted(ownerId(DAD), sha256(content));
+
+        commitMedia(momToken, commitJson(objectKey, sha256(content), "MINE.jpg", null, dadPosterKey))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("MEDIA_4007"));
+
+        assertThat(mediaItemRepository.count()).isZero();
+    }
+
+    // ===== 5. 内容哈希不符 =====
+
+    @Test
+    void 声明的哈希与对象实际内容不符应返回400且不入库() throws Exception {
+        byte[] content = MediaTestFixtures.jpeg(170, 170);
+        byte[] other = MediaTestFixtures.jpeg(171, 171);
+        String token = tokenOf(MOM);
+        String objectKey = uploadObject(token, "BROKEN.jpg", content);
+
+        // 键指向已上传的对象，声明的却是另一份内容的哈希
+        commitMedia(token, commitJson(objectKey, sha256(other), "BROKEN.jpg", null, null))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("MEDIA_4003"));
 
         assertThat(mediaItemRepository.count()).isZero();
     }
 
+    // ===== 6~7. 落库的存储信息与票据状态 =====
+
     @Test
-    void 视频带封面帧时应能生成缩略图() throws Exception {
-        mockMvc.perform(multipart("/api/media")
-                        .file(new MockMultipartFile("file", "IMG_0003.mp4", "video/mp4",
-                                MediaTestFixtures.fakeVideo()))
-                        .file(new MockMultipartFile("poster", "poster.jpg", "image/jpeg",
-                                MediaTestFixtures.jpeg(640, 360)))
-                        .header("Authorization", "Bearer " + tokenOf(MOM)))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.item.kind").value("VIDEO"))
-                .andExpect(jsonPath("$.data.item.contentType").value("video/mp4"))
-                .andExpect(jsonPath("$.data.item.thumbnailReady").value(true));
+    void 落库行应记下写入时用的存储provider() throws Exception {
+        uploadJpeg(MOM, "PROVIDER.jpg", 180, 180, null);
+
+        MediaItem saved = mediaItemRepository.findAll().getFirst();
+        assertThat(saved.getStorageProvider()).isEqualTo(LOCAL_PROVIDER);
+        assertThat(saved.getPosterProvider()).isNull();
     }
 
     @Test
-    void 视频没带封面帧时仍应上传成功只是没有缩略图() throws Exception {
-        mockMvc.perform(multipart("/api/media")
-                        .file(new MockMultipartFile("file", "IMG_0004.mov", "video/quicktime",
-                                MediaTestFixtures.fakeVideo()))
-                        .header("Authorization", "Bearer " + tokenOf(MOM)))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.item.thumbnailReady").value(false));
+    void 带封面帧提交应把两个对象键与provider都落库() throws Exception {
+        byte[] content = MediaTestFixtures.jpeg(190, 190);
+        upload(MOM, "WITH_POSTER.mov", content, null, true);
 
-        assertThat(mediaItemRepository.findAll().getFirst().getPosterKey()).isNull();
+        MediaItem saved = mediaItemRepository.findAll().getFirst();
+        assertThat(saved.getPosterKey()).startsWith("posters/" + ownerId(MOM) + "/");
+        assertThat(saved.getPosterProvider()).isEqualTo(LOCAL_PROVIDER);
     }
 
     @Test
-    void 不支持的文件类型应返回415() throws Exception {
-        mockMvc.perform(multipart("/api/media")
-                        .file(new MockMultipartFile("file", "notes.txt", "text/plain", "hello".getBytes()))
-                        .header("Authorization", "Bearer " + tokenOf(MOM)))
-                .andExpect(status().isUnsupportedMediaType())
-                .andExpect(jsonPath("$.code").value("MEDIA_4001"));
+    void 提交后对应的票据应变成已提交() throws Exception {
+        byte[] content = MediaTestFixtures.jpeg(200, 200);
+        String token = tokenOf(MOM);
+        String objectKey = uploadObject(token, "TICKET.jpg", content);
+
+        assertThat(mediaUploadTicketRepository.findByStorageProviderAndObjectKey(LOCAL_PROVIDER, objectKey)
+                .orElseThrow().getStatus()).isEqualTo(UploadTicketStatus.PENDING);
+
+        commitMedia(token, commitJson(objectKey, sha256(content), "TICKET.jpg", null, null))
+                .andExpect(status().isOk());
+
+        assertThat(mediaUploadTicketRepository.findByStorageProviderAndObjectKey(LOCAL_PROVIDER, objectKey)
+                .orElseThrow().getStatus()).isEqualTo(UploadTicketStatus.COMMITTED);
+        // 置状态是更新不是插入
+        assertThat(mediaUploadTicketRepository.count()).isEqualTo(1);
     }
 
     @Test
-    void 空文件应返回400() throws Exception {
-        mockMvc.perform(multipart("/api/media")
-                        .file(new MockMultipartFile("file", "EMPTY.jpg", "image/jpeg", new byte[0]))
-                        .header("Authorization", "Bearer " + tokenOf(MOM)))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("MEDIA_4002"));
+    void 带封面帧提交应把两张票据都置为已提交() throws Exception {
+        byte[] content = MediaTestFixtures.jpeg(201, 201);
+        upload(MOM, "TWO_TICKETS.mov", content, null, true);
+
+        MediaItem saved = mediaItemRepository.findAll().getFirst();
+        assertThat(mediaUploadTicketRepository
+                .findByStorageProviderAndObjectKey(LOCAL_PROVIDER, saved.getStorageKey())
+                .orElseThrow().getStatus()).isEqualTo(UploadTicketStatus.COMMITTED);
+        assertThat(mediaUploadTicketRepository
+                .findByStorageProviderAndObjectKey(LOCAL_PROVIDER, saved.getPosterKey())
+                .orElseThrow().getStatus()).isEqualTo(UploadTicketStatus.COMMITTED);
     }
 
+    // ===== 8. 拍摄时间 =====
+
     @Test
-    void 未登录上传应返回401() throws Exception {
-        mockMvc.perform(multipart("/api/media").file(jpegPart("file", "ANON.jpg", 10, 10)))
+    void 客户端给的拍摄时间应被采纳以便老照片排在历史位置() throws Exception {
+        uploadJpeg(MOM, "OLD.jpg", 100, 100, "2011-03-11T05:46:00Z");
+
+        MediaItem saved = mediaItemRepository.findAll().getFirst();
+        assertThat(saved.getCapturedAt()).isEqualTo(Instant.parse("2011-03-11T05:46:00Z"));
+        assertThat(saved.getCapturedAtSource()).isEqualTo(CapturedAtSource.CLIENT);
+    }
+
+    /** 程序生成的 JPEG 没有 EXIF，所以「客户端不给」时会一路落到上传时刻。 */
+    @Test
+    void 客户端不给拍摄时间且文件里也没有时应退回提交时刻() throws Exception {
+        uploadJpeg(MOM, "NOMETA.jpg", 100, 100, null);
+
+        MediaItem saved = mediaItemRepository.findAll().getFirst();
+        assertThat(saved.getCapturedAtSource()).isEqualTo(CapturedAtSource.FALLBACK);
+        assertThat(saved.getCapturedAt()).isCloseTo(Instant.now(), within(60, ChronoUnit.SECONDS));
+    }
+
+    // ===== 9~10. 鉴权与参数校验 =====
+
+    @Test
+    void 未登录提交应返回401() throws Exception {
+        mockMvc.perform(post("/api/media")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(commitJson("originals/1/ab/cd/" + "a".repeat(64) + ".jpg",
+                                "a".repeat(64), "ANON.jpg", null, null)))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("COMMON_0401"));
+    }
+
+    @Test
+    void 对象键为空应返回400() throws Exception {
+        commitMedia(tokenOf(MOM), commitJson("", "a".repeat(64), "IMG.jpg", null, null))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("COMMON_0400"));
+    }
+
+    @Test
+    void 哈希格式非法应返回400() throws Exception {
+        commitMedia(tokenOf(MOM),
+                commitJson("originals/1/ab/cd/x.jpg", "not-a-hash", "IMG.jpg", null, null))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("COMMON_0400"));
+    }
+
+    @Test
+    void 不支持的扩展名应返回415() throws Exception {
+        commitMedia(tokenOf(MOM), commitJson(
+                "originals/%d/ab/cd/%s.txt".formatted(ownerId(MOM), "a".repeat(64)),
+                "a".repeat(64), "notes.txt", null, null))
+                .andExpect(status().isUnsupportedMediaType())
+                .andExpect(jsonPath("$.code").value("MEDIA_4001"));
     }
 }

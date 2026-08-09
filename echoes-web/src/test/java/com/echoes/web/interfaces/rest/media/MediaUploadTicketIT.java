@@ -13,8 +13,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MvcResult;
 
-import java.security.MessageDigest;
-import java.util.HexFormat;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -25,10 +23,6 @@ class MediaUploadTicketIT extends MediaIntegrationTestSupport {
 
     @Autowired
     private MediaUploadTicketRepository mediaUploadTicketRepository;
-
-    private static String sha256(byte[] content) throws Exception {
-        return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(content));
-    }
 
     private static String requestBody(String contentHash, String filename, long fileSize, boolean needPoster) {
         return """
@@ -105,7 +99,8 @@ class MediaUploadTicketIT extends MediaIntegrationTestSupport {
         Number returnedId = JsonPath.read(body, "$.data.item.id");
         assertThat(returnedId.longValue()).isEqualTo(itemId.longValue());
         assertThat(body).doesNotContain("\"upload\"");
-        assertThat(mediaUploadTicketRepository.count()).isEqualTo(0);
+        // 库里只有第一次上传留下的那一条（提交时已置为 COMMITTED），本次申请没有再写第二条
+        assertThat(mediaUploadTicketRepository.count()).isEqualTo(1);
     }
 
     @Test

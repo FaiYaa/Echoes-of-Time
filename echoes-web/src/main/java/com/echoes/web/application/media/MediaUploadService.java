@@ -1,6 +1,7 @@
 package com.echoes.web.application.media;
 
 import com.echoes.common.exception.BusinessException;
+import com.echoes.web.application.media.dto.MediaCommitRequest;
 import com.echoes.web.application.media.dto.MediaItemView;
 import com.echoes.web.application.media.dto.MediaUploadResult;
 import com.echoes.web.application.media.dto.UploadTicketRequest;
@@ -10,12 +11,11 @@ import com.echoes.web.domain.model.media.MediaItem;
 import com.echoes.web.domain.model.media.MediaMetadata;
 import com.echoes.web.domain.model.media.MediaUploadTicket;
 import com.echoes.web.domain.model.media.ObjectPurpose;
-import com.echoes.web.domain.model.media.StagedContent;
+import com.echoes.web.domain.model.media.StoredObject;
 import com.echoes.web.domain.model.media.UploadTarget;
 import com.echoes.web.domain.model.media.UploadTicketStatus;
 import com.echoes.web.domain.port.MediaMetadataExtractor;
 import com.echoes.web.domain.port.MediaStorage;
-import com.echoes.web.domain.port.ThumbnailGenerator;
 import com.echoes.web.domain.repository.MediaItemRepository;
 import com.echoes.web.domain.repository.MediaUploadTicketRepository;
 import com.echoes.web.domain.service.CapturedAtResolver;
@@ -23,11 +23,9 @@ import com.echoes.web.domain.service.MediaTypeResolver;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.core.io.InputStreamSource;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
-import org.springframework.web.multipart.MultipartFile;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -35,12 +33,12 @@ import java.util.Locale;
 import java.util.Optional;
 
 /**
- * 上传一份照片或视频。
+ * 直传上传流程的服务端两端：申请票据（上传前）与提交入库（上传后）。中间那一步字节直传不经过本服务。
  *
- * <p><b>本方法刻意没有 {@code @Transactional}。</b>并发上传同一份内容会撞唯一约束，
+ * <p><b>本类刻意没有 {@code @Transactional}。</b>并发提交同一份内容会撞唯一约束，
  * 我们要在捕获后重新查一次、按"去重命中"返回给客户端；如果整个方法在一个事务里，
- * 冲突会把事务标成 rollback-only，那次补查根本执行不了。方法内只有一次写库操作，
- * 它自身就是原子的，没有需要跨语句保证的一致性。
+ * 冲突会把事务标成 rollback-only，那次补查根本执行不了。方法内的写库操作各自原子，
+ * 没有需要跨语句保证的一致性。
  */
 @Slf4j
 @Service
@@ -49,58 +47,16 @@ public class MediaUploadService {
 
     private static final int MAX_FILENAME_LENGTH = 255;
     private static final String FALLBACK_FILENAME = "unnamed";
-    // 封面帧统一按 jpg/image-jpeg 处理，与 LocalMediaStorage.storeThumbnail 的约定一致
+    // 封面帧统一按 jpg/image-jpeg 处理，与 StorageKeys.poster 的约定一致
     private static final String POSTER_EXTENSION = "jpg";
     private static final String POSTER_CONTENT_TYPE = "image/jpeg";
-    // TODO(URL Task 4): 存储注册表落地后改成从当前 provider 取，这里先固定成本地存储，
-    // 与 V3 迁移把存量行回填成 'local' 保持一致。
-    private static final String LOCAL_STORAGE_PROVIDER = "local";
+    /** 对象键形如 {@code originals/{ownerId}/ab/cd/{hash}.jpg}，第 2 段就是归属用户。 */
+    private static final int OWNER_SEGMENT_INDEX = 1;
 
-    private final MediaStorage mediaStorage;
     private final MediaItemRepository mediaItemRepository;
     private final MediaMetadataExtractor mediaMetadataExtractor;
-    private final ThumbnailGenerator thumbnailGenerator;
     private final MediaStorageRegistry mediaStorageRegistry;
     private final MediaUploadTicketRepository mediaUploadTicketRepository;
-
-    /**
-     * @param poster           客户端提供的封面帧，可为 null。一旦提供就用它生成缩略图——
-     *                         视频和 iPhone 的 HEIC，Java 都解不开原文件
-     * @param clientCapturedAt 客户端从系统相册读到的拍摄时刻，可为 null
-     * @param expectedHash     客户端算的 SHA-256，可为 null；提供时服务端会核对，不一致直接拒收
-     */
-    public MediaUploadResult upload(Long ownerId, MultipartFile file, MultipartFile poster,
-                                    Instant clientCapturedAt, String expectedHash) {
-        if (file == null || file.isEmpty()) {
-            throw new BusinessException(MediaErrorCode.EMPTY_FILE);
-        }
-        MediaTypeResolver.ResolvedMediaType resolved = MediaTypeResolver.resolve(file.getOriginalFilename());
-
-        // 一遍流式读取：边写暂存文件边算哈希，几 GB 的视频也不进内存
-        StagedContent staged = mediaStorage.stage(file);
-        boolean promoted = false;
-        try {
-            verifyHash(staged, expectedHash);
-
-            Optional<MediaItem> existing =
-                    mediaItemRepository.findByOwnerIdAndContentHash(ownerId, staged.getSha256Hex());
-            if (existing.isPresent()) {
-                log.debug("内容已备份过，跳过写入 owner={} hash={}", ownerId, staged.getSha256Hex());
-                return new MediaUploadResult(MediaItemView.from(existing.get()), true);
-            }
-
-            String storageKey = mediaStorage.promoteOriginal(staged, ownerId, resolved.getExtension());
-            promoted = true;
-
-            return new MediaUploadResult(
-                    persist(ownerId, file, poster, clientCapturedAt, resolved, staged, storageKey),
-                    false);
-        } finally {
-            if (!promoted) {
-                mediaStorage.discard(staged);
-            }
-        }
-    }
 
     /**
      * 申请一张上传票据：命中去重就告诉客户端"已经有了"，否则签发直传 URL 并落一条 PENDING 票据。
@@ -136,6 +92,60 @@ public class MediaUploadService {
         return new UploadTicketResponse(false, null, upload.getObjectKey(), upload, posterUpload);
     }
 
+    /**
+     * 提交入库：字节已经直传到存储，这里把这一项登记进库。
+     *
+     * <p><b>幂等</b>：同一用户重复提交同一份内容不会产生第二条记录，返回值的
+     * {@code deduplicated} 会是 true。客户端中断后重来一整轮是完全安全的。
+     */
+    public MediaUploadResult commit(Long ownerId, MediaCommitRequest request) {
+        // 归属校验排在最前：先确认这些键是你的，再谈别的
+        String objectKey = requireOwnedKey(ownerId, request.getObjectKey());
+        String posterObjectKey = StringUtils.hasText(request.getPosterObjectKey())
+                ? requireOwnedKey(ownerId, request.getPosterObjectKey())
+                : null;
+
+        String hash = request.getContentHash().toLowerCase(Locale.ROOT);
+        MediaTypeResolver.ResolvedMediaType resolved = MediaTypeResolver.resolve(request.getFilename());
+
+        MediaStorage storage = mediaStorageRegistry.current();
+        // 字节没经过本服务，入库前必须回头向存储确认一次，否则库里会出现指向空气的记录
+        StoredObject stored = storage.requireUploaded(objectKey, hash);
+
+        Optional<MediaItem> existing = mediaItemRepository.findByOwnerIdAndContentHash(ownerId, hash);
+        if (existing.isPresent()) {
+            log.debug("内容已备份过，跳过写入 owner={} hash={}", ownerId, hash);
+            return new MediaUploadResult(MediaItemView.from(existing.get()), true);
+        }
+
+        MediaItemView item = persist(ownerId, request, resolved, storage, stored, posterObjectKey);
+
+        markCommitted(storage.provider(), objectKey);
+        if (posterObjectKey != null) {
+            markCommitted(storage.provider(), posterObjectKey);
+        }
+        return new MediaUploadResult(item, false);
+    }
+
+    /**
+     * 校验对象键属于当前用户。
+     *
+     * <p><b>这一步不能省</b>：键是客户端传回来的，不校验的话用户 A 提交用户 B 的对象键，
+     * 就把别人的照片挂到了自己名下。
+     *
+     * @return 原样返回入参，方便链式使用
+     * @throws BusinessException 归属不符时抛 {@link MediaErrorCode#OBJECT_KEY_MISMATCH}
+     */
+    private String requireOwnedKey(Long ownerId, String objectKey) {
+        String[] segments = objectKey.split("/");
+        if (segments.length <= OWNER_SEGMENT_INDEX
+                || !segments[OWNER_SEGMENT_INDEX].equals(String.valueOf(ownerId))) {
+            log.warn("对象键归属校验失败 owner={} objectKey={}", ownerId, objectKey);
+            throw new BusinessException(MediaErrorCode.OBJECT_KEY_MISMATCH);
+        }
+        return objectKey;
+    }
+
     private void saveTicket(Long ownerId, String storageProvider, String contentHash,
                             ObjectPurpose purpose, UploadTarget target) {
         MediaUploadTicket ticket = new MediaUploadTicket();
@@ -156,60 +166,53 @@ public class MediaUploadService {
         }
     }
 
-    private void verifyHash(StagedContent staged, String expectedHash) {
-        if (StringUtils.hasText(expectedHash) && !expectedHash.equalsIgnoreCase(staged.getSha256Hex())) {
-            // 弱网传坏的文件绝不能被记成"已备份"——用户可能据此删掉手机上的原件
-            throw new BusinessException(MediaErrorCode.CONTENT_HASH_MISMATCH);
-        }
+    /**
+     * 把票据置为已提交，它就不再是待清理的孤儿了。
+     *
+     * <p>查不到就跳过：票据可能已经过期被清理，而对象与库里的记录都还在，不该因此让提交失败。
+     */
+    private void markCommitted(String storageProvider, String objectKey) {
+        mediaUploadTicketRepository.findByStorageProviderAndObjectKey(storageProvider, objectKey)
+                .ifPresent(ticket -> {
+                    ticket.setStatus(UploadTicketStatus.COMMITTED);
+                    mediaUploadTicketRepository.save(ticket);
+                });
     }
 
-    private MediaItemView persist(Long ownerId, MultipartFile file, MultipartFile poster,
-                                  Instant clientCapturedAt, MediaTypeResolver.ResolvedMediaType resolved,
-                                  StagedContent staged, String storageKey) {
-        MediaMetadata metadata = mediaMetadataExtractor.extract(mediaStorage.load(storageKey));
-        String posterKey = buildThumbnail(ownerId, poster, staged, storageKey);
-
+    private MediaItemView persist(Long ownerId, MediaCommitRequest request,
+                                  MediaTypeResolver.ResolvedMediaType resolved, MediaStorage storage,
+                                  StoredObject stored, String posterObjectKey) {
+        MediaMetadata metadata = mediaMetadataExtractor.extract(storage.load(stored.getObjectKey()));
         CapturedAtResolver.Resolved capturedAt =
-                CapturedAtResolver.resolve(clientCapturedAt, metadata.getCapturedAt(), Instant.now());
+                CapturedAtResolver.resolve(request.getCapturedAt(), metadata.getCapturedAt(), Instant.now());
 
         MediaItem item = new MediaItem();
         item.setOwnerId(ownerId);
-        item.setContentHash(staged.getSha256Hex());
+        item.setContentHash(stored.getSha256Hex());
         item.setKind(resolved.getKind());
-        item.setOriginalFilename(safeFilename(file.getOriginalFilename()));
+        item.setOriginalFilename(safeFilename(request.getFilename()));
         item.setContentType(resolved.getContentType());
-        item.setFileSize(staged.getSize());
+        // 以存储里实测的大小为准，客户端说了不算
+        item.setFileSize(stored.getSize());
         item.setWidth(metadata.getWidth());
         item.setHeight(metadata.getHeight());
         // 截断到毫秒，与分页游标的精度对齐
         item.setCapturedAt(capturedAt.getCapturedAt().truncatedTo(ChronoUnit.MILLIS));
         item.setCapturedAtSource(capturedAt.getSource());
-        item.setStorageKey(storageKey);
-        item.setStorageProvider(LOCAL_STORAGE_PROVIDER);
-        item.setPosterKey(posterKey);
-        item.setPosterProvider(posterKey != null ? LOCAL_STORAGE_PROVIDER : null);
+        item.setStorageKey(stored.getObjectKey());
+        // 按行记录写入时用的存储，读取时照它分发——这是将来切换存储不必搬数据的关键
+        item.setStorageProvider(storage.provider());
+        item.setPosterKey(posterObjectKey);
+        item.setPosterProvider(posterObjectKey != null ? storage.provider() : null);
 
         try {
             return MediaItemView.from(mediaItemRepository.saveAndFlush(item));
         } catch (DataIntegrityViolationException ex) {
             // 并发下另一个请求先落库了。原文件内容寻址、字节相同，直接返回它已有的那条
-            return mediaItemRepository.findByOwnerIdAndContentHash(ownerId, staged.getSha256Hex())
+            return mediaItemRepository.findByOwnerIdAndContentHash(ownerId, stored.getSha256Hex())
                     .map(MediaItemView::from)
                     .orElseThrow(() -> ex);
         }
-    }
-
-    /** 有封面帧就用封面帧，没有才拿原文件试。都生成不了就返回 null，客户端显示占位图。 */
-    private String buildThumbnail(Long ownerId, MultipartFile poster,
-                                  StagedContent staged, String storageKey) {
-        InputStreamSource source = (poster != null && !poster.isEmpty())
-                ? poster
-                : mediaStorage.load(storageKey);
-        Optional<byte[]> thumbnail = thumbnailGenerator.generate(source);
-        if (thumbnail.isEmpty()) {
-            return null;
-        }
-        return mediaStorage.storeThumbnail(ownerId, staged.getSha256Hex(), thumbnail.get());
     }
 
     /** 只留文件名本身，去掉任何路径成分，并截到列长度上限。 */

@@ -11,7 +11,6 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MvcResult;
-import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.web.util.UriComponentsBuilder;
 
 import javax.crypto.Mac;
@@ -21,11 +20,9 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
-import java.security.MessageDigest;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.Base64;
-import java.util.HexFormat;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -369,10 +366,6 @@ class MediaObjectIT extends MediaIntegrationTestSupport {
         return objectKeyOf(ticket);
     }
 
-    private ResultActions putObject(String signedUrl, byte[] content) throws Exception {
-        return mockMvc.perform(put(URI.create(signedUrl)).content(content));
-    }
-
     private static String uploadUrlOf(String ticketBody) {
         return JsonPath.read(ticketBody, "$.data.upload.url");
     }
@@ -427,9 +420,5 @@ class MediaObjectIT extends MediaIntegrationTestSupport {
 
     private static String replacePath(String url, String path) {
         return UriComponentsBuilder.fromUriString(url).replacePath(path).build().toUriString();
-    }
-
-    private static String sha256(byte[] content) throws Exception {
-        return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(content));
     }
 }

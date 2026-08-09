@@ -17,7 +17,9 @@ public enum MediaErrorCode implements ErrorCode {
     INVALID_CURSOR("MEDIA_4004", "分页游标不合法", HttpStatus.BAD_REQUEST),
     /** 越权访问别人的媒体也返回它：不告诉调用方"这个 id 存在但不属于你"。 */
     MEDIA_NOT_FOUND("MEDIA_4005", "媒体不存在", HttpStatus.NOT_FOUND),
-    THUMBNAIL_NOT_FOUND("MEDIA_4006", "该媒体没有缩略图", HttpStatus.NOT_FOUND);
+    THUMBNAIL_NOT_FOUND("MEDIA_4006", "该媒体没有缩略图", HttpStatus.NOT_FOUND),
+    /** 提交入库时对象键里的 ownerId 段不是当前用户——否则能把别人的对象挂到自己名下。 */
+    OBJECT_KEY_MISMATCH("MEDIA_4007", "对象键与当前用户不匹配", HttpStatus.FORBIDDEN);
 
     private final String code;
     private final String message;

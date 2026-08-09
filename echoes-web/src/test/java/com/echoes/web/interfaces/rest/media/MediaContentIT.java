@@ -1,6 +1,5 @@
 package com.echoes.web.interfaces.rest.media;
 
-import com.echoes.web.domain.model.media.MediaItem;
 import com.echoes.web.testsupport.MediaIntegrationTestSupport;
 import com.echoes.web.testsupport.MediaTestFixtures;
 
@@ -8,32 +7,27 @@ import com.jayway.jsonpath.JsonPath;
 import org.hamcrest.Matchers;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpHeaders;
-import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MvcResult;
 
 import java.util.Arrays;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 class MediaContentIT extends MediaIntegrationTestSupport {
 
-    private long uploadAndGetId(String username, String filename, String contentType, byte[] content)
+    /** 走完整的三步上传流程，返回入库后的媒体 id。 */
+    private long uploadAndGetId(String username, String filename, byte[] content, boolean withPoster)
             throws Exception {
-        String body = mockMvc.perform(multipart("/api/media")
-                        .file(new MockMultipartFile("file", filename, contentType, content))
-                        .header("Authorization", "Bearer " + tokenOf(username)))
-                .andExpect(status().isOk())
-                .andReturn().getResponse().getContentAsString();
+        String body = upload(username, filename, content, null, withPoster);
         return ((Number) JsonPath.read(body, "$.data.item.id")).longValue();
     }
 
     private long uploadJpegAndGetId(String username, String filename, byte[] content) throws Exception {
-        return uploadAndGetId(username, filename, "image/jpeg", content);
+        return uploadAndGetId(username, filename, content, false);
     }
 
     @Test
@@ -77,10 +71,16 @@ class MediaContentIT extends MediaIntegrationTestSupport {
                 .isEqualTo(Arrays.copyOfRange(original, 0, 100));
     }
 
+    /**
+     * 缩略图端点吐出来的就是客户端上传的封面帧对象本身。
+     *
+     * <p>这条以前断言的是「明显小于原图」——那是老 multipart 路径在服务端生成缩略图时的性质。
+     * 直传之后服务端不再生成任何图，端点只负责把 {@code posterKey} 指向的对象原样返回。
+     */
     @Test
-    void 缩略图应是JPEG且明显小于原图() throws Exception {
-        byte[] original = MediaTestFixtures.jpeg(2000, 1500);
-        long id = uploadJpegAndGetId(MOM, "THUMB.jpg", original);
+    void 缩略图应返回客户端上传的封面帧() throws Exception {
+        byte[] content = MediaTestFixtures.jpeg(2000, 1500);
+        long id = uploadAndGetId(MOM, "THUMB.jpg", content, true);
 
         MvcResult result = mockMvc.perform(get("/api/media/{id}/thumbnail", id)
                         .header("Authorization", "Bearer " + tokenOf(MOM)))
@@ -88,12 +88,12 @@ class MediaContentIT extends MediaIntegrationTestSupport {
                 .andExpect(header().string(HttpHeaders.CONTENT_TYPE, "image/jpeg"))
                 .andReturn();
 
-        assertThat(result.getResponse().getContentAsByteArray()).hasSizeLessThan(original.length);
+        assertThat(result.getResponse().getContentAsByteArray()).isEqualTo(content);
     }
 
     @Test
     void 带上ETag再请求应返回304不重复传输() throws Exception {
-        long id = uploadJpegAndGetId(MOM, "ETAG.jpg", MediaTestFixtures.jpeg(300, 300));
+        long id = uploadAndGetId(MOM, "ETAG.jpg", MediaTestFixtures.jpeg(300, 300), true);
         String token = tokenOf(MOM);
 
         String etag = mockMvc.perform(get("/api/media/{id}/thumbnail", id)
@@ -109,7 +109,7 @@ class MediaContentIT extends MediaIntegrationTestSupport {
 
     @Test
     void 缓存策略应是private避免中间代理缓存别人的私人照片() throws Exception {
-        long id = uploadJpegAndGetId(MOM, "CACHE.jpg", MediaTestFixtures.jpeg(100, 100));
+        long id = uploadAndGetId(MOM, "CACHE.jpg", MediaTestFixtures.jpeg(100, 100), true);
 
         mockMvc.perform(get("/api/media/{id}/thumbnail", id)
                         .header("Authorization", "Bearer " + tokenOf(MOM)))
@@ -143,7 +143,7 @@ class MediaContentIT extends MediaIntegrationTestSupport {
 
     @Test
     void 没有缩略图的视频取缩略图应返回明确错误码() throws Exception {
-        long id = uploadAndGetId(MOM, "NOPOSTER.mp4", "video/mp4", MediaTestFixtures.fakeVideo());
+        long id = uploadAndGetId(MOM, "NOPOSTER.mp4", MediaTestFixtures.fakeVideo(), false);
 
         mockMvc.perform(get("/api/media/{id}/thumbnail", id)
                         .header("Authorization", "Bearer " + tokenOf(MOM)))
