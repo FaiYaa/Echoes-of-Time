@@ -33,7 +33,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
-@TestPropertySource(properties = "echoes.storage.root=${java.io.tmpdir}/echoes-of-time-test/media")
+@TestPropertySource(properties = "echoes.storage.local.root=${java.io.tmpdir}/echoes-of-time-test/media")
 public abstract class MediaIntegrationTestSupport {
 
     protected static final String MOM = "family_mom";
