@@ -7,6 +7,8 @@ import com.echoes.web.application.media.dto.MediaPage;
 import com.echoes.web.application.media.dto.MediaUploadResult;
 import com.echoes.web.application.media.dto.SyncCheckRequest;
 import com.echoes.web.application.media.dto.SyncCheckResponse;
+import com.echoes.web.application.media.dto.UploadTicketRequest;
+import com.echoes.web.application.media.dto.UploadTicketResponse;
 import com.echoes.web.interfaces.rest.support.CurrentUserId;
 
 import jakarta.validation.Valid;
@@ -53,6 +55,17 @@ public class MediaController {
             @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant capturedAt,
             @RequestParam(value = "contentHash", required = false) String contentHash) {
         return ApiResponse.ok(mediaUploadService.upload(ownerId, file, poster, capturedAt, contentHash));
+    }
+
+    /**
+     * 申请上传：客户端上传前先来这里换一张票据，拿到可直接 PUT 的签名 URL。
+     *
+     * <p>已经备份过的内容会返回 alreadyExists=true，客户端据此跳过上传与提交。
+     */
+    @PostMapping("/uploads")
+    public ApiResponse<UploadTicketResponse> issueUploadTicket(@CurrentUserId Long ownerId,
+                                                                @Valid @RequestBody UploadTicketRequest request) {
+        return ApiResponse.ok(mediaUploadService.issueTicket(ownerId, request));
     }
 
     /**
