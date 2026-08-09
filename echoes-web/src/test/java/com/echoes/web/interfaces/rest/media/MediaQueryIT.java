@@ -12,11 +12,15 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.web.util.UriComponentsBuilder;
 
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.List;
+import javax.imageio.ImageIO;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.within;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -31,6 +35,9 @@ class MediaQueryIT extends MediaIntegrationTestSupport {
      */
     private static final Configuration LENIENT_JSON = Configuration.defaultConfiguration()
             .addOptions(Option.DEFAULT_PATH_LEAF_TO_NULL);
+
+    /** 与 {@code MediaItemViewAssembler.THUMBNAIL_EDGE} 一致（那个常量是私有的）。 */
+    private static final int THUMBNAIL_EDGE = 512;
 
     private String nextCursor(String body) {
         return JsonPath.using(LENIENT_JSON).parse(body).read("$.data.nextCursor", String.class);
@@ -243,20 +250,86 @@ class MediaQueryIT extends MediaIntegrationTestSupport {
      * 视频的缩略图只能来自客户端上传的封面帧。
      *
      * <p>断言 URL 里带的是<b>封面帧的对象键</b>：原文件是一段解不开的 mp4，
-     * 若回退没生效就根本不会有这个字段。
+     * 若回退没生效就根本不会有这个字段；而拿回来的是一张能解开的真图，
+     * 它只可能是从封面帧派生出来的。
+     *
+     * <p><b>为什么不像 {@code MediaContentIT} 那样断言字节等于 {@link #posterBytes()}</b>：
+     * 那个端点把 {@code posterKey} 指向的对象<b>原样</b>吐出来，这里的 {@code thumbnailUrl}
+     * 却是带 {@code process=resize,512} 的派生图 URL，对象端点会按 512 长边重新编码一份。
+     * 实测封面帧 1067 字节 / 64×48，取回 8777 字节 / 512×384——字节必然不同，
+     * 断言相等是不可能成立的。改为断言<b>画面来自封面帧</b>：见下面的宽高比与长边。
      */
     @Test
     void 有封面帧的视频项thumbnailUrl应指向封面帧() throws Exception {
-        upload(MOM, "CLIP.mp4", MediaTestFixtures.fakeVideo(), "2020-01-01T00:00:00Z", true);
+        byte[] video = MediaTestFixtures.fakeVideo();
+        upload(MOM, "CLIP.mp4", video, "2020-01-01T00:00:00Z", true);
         String posterKey = mediaItemRepository.findAll().getFirst().getPosterKey();
         assertThat(posterKey).isNotBlank();
 
         String thumbnailUrl = firstItemField(list(MOM, null, null), "thumbnailUrl");
-
         assertThat(thumbnailUrl).contains(posterKey);
-        mockMvc.perform(get(URI.create(thumbnailUrl)))
+
+        byte[] fetched = fetchImage(thumbnailUrl);
+
+        // 原文件是解不开的 mp4，能解出一张图就说明这份字节来自封面帧
+        assertThat(fetched).isNotEqualTo(video);
+        assertSameShapeAsPoster(fetched);
+        // 派生图是重新编码的，与上传的封面帧不可能逐字节相同（原因见方法 javadoc）
+        assertThat(fetched).isNotEqualTo(posterBytes());
+    }
+
+    /**
+     * 回退取的是<b>封面帧</b>那个键，不是原文件那个键。
+     *
+     * <p>上一条用的是 mp4，原文件根本解不开，所以"派生图长得像封面帧"是白给的——
+     * 换成解得开的原文件才能真正分辨。这里原文件是一张 <b>4:1</b> 的宽图但扩展名是
+     * {@code .heic}（存储对 heic 不签发缩略图 URL，于是走回退），封面帧则是 <b>4:3</b>。
+     * 回退若错用了 {@code getStorageKey()}，派生图会变成 512×128，本条立刻红。
+     */
+    @Test
+    void 缩略图回退取的是封面帧那个键而不是原文件那个键() throws Exception {
+        byte[] wideOriginal = MediaTestFixtures.jpeg(1200, 300);
+        upload(MOM, "WIDE.heic", wideOriginal, "2020-01-01T00:00:00Z", true);
+
+        String thumbnailUrl = firstItemField(list(MOM, null, null), "thumbnailUrl");
+        assertThat(thumbnailUrl).contains(mediaItemRepository.findAll().getFirst().getPosterKey());
+
+        byte[] fetched = fetchImage(thumbnailUrl);
+
+        assertSameShapeAsPoster(fetched);
+        // 4:1 的原图若被当成缩略图源，长边收敛到 512 之后是 512×128
+        assertThat(decode(fetched).getHeight()).isNotEqualTo(128);
+    }
+
+    /** GET 一个签名 URL 并取回字节。不带任何认证头——签名自带鉴权。 */
+    private byte[] fetchImage(String url) throws Exception {
+        return mockMvc.perform(get(URI.create(url)))
                 .andExpect(status().isOk())
-                .andExpect(header().string(HttpHeaders.CONTENT_TYPE, "image/jpeg"));
+                .andExpect(header().string(HttpHeaders.CONTENT_TYPE, "image/jpeg"))
+                .andReturn().getResponse().getContentAsByteArray();
+    }
+
+    private BufferedImage decode(byte[] image) throws Exception {
+        BufferedImage decoded = ImageIO.read(new ByteArrayInputStream(image));
+        assertThat(decoded).as("响应体应当是一张能解开的图").isNotNull();
+        return decoded;
+    }
+
+    /**
+     * 断言这张派生图的画面来自 {@link #posterBytes()}：宽高比与封面帧一致，长边收敛到 512。
+     *
+     * <p>宽高比从 {@code posterBytes()} 现算而不是写死 4:3——夹具改尺寸时断言跟着走。
+     */
+    private void assertSameShapeAsPoster(byte[] thumbnail) throws Exception {
+        BufferedImage actual = decode(thumbnail);
+        BufferedImage poster = decode(posterBytes());
+
+        assertThat((double) actual.getWidth() / actual.getHeight())
+                .as("派生图应保持封面帧的宽高比")
+                .isCloseTo((double) poster.getWidth() / poster.getHeight(), within(0.01));
+        assertThat(Math.max(actual.getWidth(), actual.getHeight()))
+                .as("派生图的长边应收敛到 THUMBNAIL_EDGE")
+                .isEqualTo(THUMBNAIL_EDGE);
     }
 
     /**
