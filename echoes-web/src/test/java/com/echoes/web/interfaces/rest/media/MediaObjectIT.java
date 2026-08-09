@@ -296,6 +296,39 @@ class MediaObjectIT extends MediaIntegrationTestSupport {
                 .andExpect(jsonPath("$.code").value("STORAGE_3003"));
     }
 
+    // ===== multipart 拒收 =====
+
+    /**
+     * 对象端点上的 multipart 请求必须在参数绑定之前就被拒掉。
+     *
+     * <p>否则 {@code @RequestParam} 绑定会触发容器解析整个 body 并落盘——发生在验签之前，
+     * 构成未认证的磁盘写满攻击。签名不覆盖 {@code Content-Type}，所以攻击者连 sig 都不用改。
+     */
+    @Test
+    void 对象端点上的multipart请求应被拒收() throws Exception {
+        byte[] content = MediaTestFixtures.jpeg(360, 360);
+        String objectKey = objectKeyOf(issueTicket(MOM, content, "MULTIPART.jpg"));
+
+        mockMvc.perform(put(URI.create(downloadUrl(objectKey)))
+                        .contentType(MediaType.MULTIPART_FORM_DATA)
+                        .content(content))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("STORAGE_3003"));
+    }
+
+    /** 连签名完全正确的直传也一样拒——这道闸在验签之前，不看签名。 */
+    @Test
+    void 合法上传URL加multipart内容类型同样应被拒收() throws Exception {
+        byte[] content = MediaTestFixtures.jpeg(361, 361);
+        String ticket = issueTicket(MOM, content, "MULTIPART_VALID_SIG.jpg");
+
+        mockMvc.perform(put(URI.create(uploadUrlOf(ticket)))
+                        .contentType(MediaType.MULTIPART_FORM_DATA)
+                        .content(content))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("STORAGE_3003"));
+    }
+
     // ===== 11. 用户隔离 =====
 
     @Test

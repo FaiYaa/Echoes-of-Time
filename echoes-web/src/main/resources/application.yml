@@ -49,11 +49,14 @@ spring:
       #
       # /media/o/** 在 SecurityConstants.PUBLIC_PATHS 里，Spring Security 完全放行，
       # 于是「未登录、签名随便填」的请求也能让服务端先写 2GB 临时文件再回 403，
-      # 并发几条即可写满磁盘。这条配置就是那道闸。
+      # 并发几条即可写满磁盘。
       #
-      # 改成 true 后解析推迟到真正有人取 part 时才发生：对象端点只用
-      # request.getInputStream()，永远不触发解析；老的 POST /api/media 由 @RequestPart
-      # 的参数解析器触发懒解析，行为不变（见 MediaUploadIT）。
+      # ★ 但它不是唯一防线，也挡不住全部路径 ★
+      # 它只推迟了 StandardMultipartHttpServletRequest 构造函数里的那次解析。
+      # 对象端点方法签名上的 @RequestParam 在绑定时会调 getParameterValues(...)，
+      # 那会把推迟的解析重新触发出来，同样在验签之前落盘。真正堵住这条路径的是
+      # ObjectEndpointMultipartRejectionFilter（在 DispatcherServlet 之前直接拒掉
+      # /media/o/** 上的 multipart 请求）。两者是纵深防御，缺一不可。
       resolve-lazily: true
 
 server:
