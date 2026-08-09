@@ -28,9 +28,12 @@ public interface ObjectGateway {
     /**
      * 接收一次直传。
      *
-     * <p>边写边算 SHA-256，与对象键里内嵌的哈希不符则抛
+     * <p><b>原文件</b>边写边算 SHA-256，与对象键里内嵌的哈希不符则抛
      * {@code MediaErrorCode.CONTENT_HASH_MISMATCH} 且<b>不得留下任何文件</b>——
      * 弱网传坏的字节绝不能占住那个键，用户可能据此删掉手机上的原件。
+     *
+     * <p><b>封面帧不做这项校验</b>：它的键内嵌的是原文件的哈希，服务端从来不知道封面帧自己的
+     * 哈希，这个校验在信息上不可能成立。访问控制不受影响——能不能写某个键，由签名说了算。
      */
     StoredObject receive(String objectKey, InputStreamSource content);
 

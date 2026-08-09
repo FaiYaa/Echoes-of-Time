@@ -207,6 +207,21 @@ class MediaUploadIT extends MediaIntegrationTestSupport {
         assertThat(saved.getPosterProvider()).isEqualTo(LOCAL_PROVIDER);
     }
 
+    /** 归属对不代表东西在：封面帧键指向的对象没传上来，同样不能落库。 */
+    @Test
+    void 封面帧键没有对应对象时提交应返回409且不入库() throws Exception {
+        byte[] content = MediaTestFixtures.jpeg(191, 191);
+        String token = tokenOf(MOM);
+        String objectKey = uploadObject(token, "GHOST_POSTER.jpg", content);
+        String ghostPosterKey = "posters/%d/ab/cd/%s.jpg".formatted(ownerId(MOM), sha256(content));
+
+        commitMedia(token, commitJson(objectKey, sha256(content), "GHOST_POSTER.jpg", null, ghostPosterKey))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("STORAGE_3005"));
+
+        assertThat(mediaItemRepository.count()).isZero();
+    }
+
     @Test
     void 提交后对应的票据应变成已提交() throws Exception {
         byte[] content = MediaTestFixtures.jpeg(200, 200);

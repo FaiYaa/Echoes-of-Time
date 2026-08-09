@@ -111,6 +111,11 @@ public class MediaUploadService {
         MediaStorage storage = mediaStorageRegistry.current();
         // 字节没经过本服务，入库前必须回头向存储确认一次，否则库里会出现指向空气的记录
         StoredObject stored = storage.requireUploaded(objectKey, hash);
+        if (posterObjectKey != null) {
+            // 封面帧只校验存在性：它的键内嵌的是原文件的哈希，服务端不知道封面帧自己的哈希。
+            // 不查的话，一个归属正确但根本没传的键也会落库，列表里就会出现一个死的缩略图地址
+            storage.requireUploaded(posterObjectKey, null);
+        }
 
         Optional<MediaItem> existing = mediaItemRepository.findByOwnerIdAndContentHash(ownerId, hash);
         if (existing.isPresent()) {

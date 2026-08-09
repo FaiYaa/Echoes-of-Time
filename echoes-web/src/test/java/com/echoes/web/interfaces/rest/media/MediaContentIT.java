@@ -76,6 +76,10 @@ class MediaContentIT extends MediaIntegrationTestSupport {
      *
      * <p>这条以前断言的是「明显小于原图」——那是老 multipart 路径在服务端生成缩略图时的性质。
      * 直传之后服务端不再生成任何图，端点只负责把 {@code posterKey} 指向的对象原样返回。
+     *
+     * <p>断言拿到的字节<b>等于封面帧、且不等于原文件</b>：这是「封面帧真的传上去了、
+     * 而且没有被原文件顶替」的直接证据。封面帧的对象键内嵌的是原文件的哈希，
+     * 一旦写入时对它强行核对键内哈希，这一条就再也传不上去。
      */
     @Test
     void 缩略图应返回客户端上传的封面帧() throws Exception {
@@ -88,7 +92,9 @@ class MediaContentIT extends MediaIntegrationTestSupport {
                 .andExpect(header().string(HttpHeaders.CONTENT_TYPE, "image/jpeg"))
                 .andReturn();
 
-        assertThat(result.getResponse().getContentAsByteArray()).isEqualTo(content);
+        assertThat(result.getResponse().getContentAsByteArray())
+                .isEqualTo(posterBytes())
+                .isNotEqualTo(content);
     }
 
     @Test

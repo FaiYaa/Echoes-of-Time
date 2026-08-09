@@ -90,6 +90,16 @@ public abstract class MediaIntegrationTestSupport {
         return JsonPath.read(result.getResponse().getContentAsString(), "$.data.accessToken");
     }
 
+    /**
+     * IT 里统一用它当封面帧：一张<b>与任何原文件都不同</b>的小图。
+     *
+     * <p>字节不同这件事是有分量的——封面帧的对象键内嵌的是<b>原文件</b>的哈希，
+     * 所以「封面帧能不能传上去」等价于「写入时有没有对封面帧强行核对键内哈希」。
+     */
+    protected static byte[] posterBytes() {
+        return MediaTestFixtures.jpeg(64, 48);
+    }
+
     /** 内容的 SHA-256（小写十六进制），三步流程里到处要用。 */
     protected static String sha256(byte[] content) throws Exception {
         return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(content));
@@ -150,9 +160,8 @@ public abstract class MediaIntegrationTestSupport {
      *
      * <p>票据已命中去重时不再 PUT，直接提交——这正是客户端重试时会走到的路径。
      *
-     * @param withPoster 是否额外上传封面帧。<b>封面帧传的是原文件的字节</b>：本地对象端点要求
-     *                   PUT 的内容哈希等于对象键内嵌的哈希，而封面帧键内嵌的正是原文件的哈希，
-     *                   所以 IT 里没法给它传一份不一样的图（见 task-7 报告里记的这条顾虑）
+     * @param withPoster 是否额外上传封面帧。传的是 {@link #posterBytes()}——一张与任何原文件
+     *                   都不同的小图，断言时可以直接拿它比对，证明读回来的确实是封面帧
      */
     protected String upload(String username, String filename, byte[] content, String capturedAt,
                             boolean withPoster) throws Exception {
@@ -165,7 +174,7 @@ public abstract class MediaIntegrationTestSupport {
             putObject(JsonPath.read(ticket, "$.data.upload.url"), content).andExpect(status().isOk());
             if (withPoster) {
                 posterObjectKey = JsonPath.read(ticket, "$.data.posterUpload.objectKey");
-                putObject(JsonPath.read(ticket, "$.data.posterUpload.url"), content)
+                putObject(JsonPath.read(ticket, "$.data.posterUpload.url"), posterBytes())
                         .andExpect(status().isOk());
             }
         }

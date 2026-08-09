@@ -20,6 +20,7 @@ import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.InputStreamSource;
 import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Component;
+import org.springframework.util.StringUtils;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -141,7 +142,7 @@ public class LocalMediaStorage implements MediaStorage, ObjectGateway {
             throw new BusinessException(StorageErrorCode.OBJECT_NOT_UPLOADED);
         }
         String actualHash = digestOf(path);
-        if (!actualHash.equalsIgnoreCase(expectedHash)) {
+        if (StringUtils.hasText(expectedHash) && !actualHash.equalsIgnoreCase(expectedHash)) {
             // 字节没经过本服务，这是唯一一次能拦下"传坏的文件被记成已备份"的机会
             throw new BusinessException(MediaErrorCode.CONTENT_HASH_MISMATCH);
         }
@@ -153,11 +154,28 @@ public class LocalMediaStorage implements MediaStorage, ObjectGateway {
         urlSigner.verify(request);
     }
 
+    /**
+     * {@inheritDoc}
+     *
+     * <p><b>哈希校验只对原文件执行，封面帧刻意跳过</b>，两种待遇不是漏写：
+     * <ul>
+     *   <li><b>原文件</b>是「不丢数据」的最后一道闸，一个字节都不放松：用户可能据此删掉手机上的
+     *       原件，传坏了却被记成已备份就是真丢数据。</li>
+     *   <li><b>封面帧</b>的键内嵌的是<b>原文件</b>的哈希（见 {@link StorageKeys#poster}），
+     *       服务端从来不知道封面帧自己的哈希，这个校验在信息上根本不可能成立——不跳过的话，
+     *       任何一张真实的封面帧都会被拒收，视频与 HEIC 就永远不会有缩略图。封面帧是派生的、
+     *       装饰性的，传坏了最多是网格里那张图花了，重传一次即可。</li>
+     * </ul>
+     *
+     * <p>放松的只是内容校验，<b>访问控制一点没松</b>：谁能往某个键写字节，仍然由签名管着，
+     * 而签名只由后端在确认归属之后签发。
+     */
     @Override
     public StoredObject receive(String objectKey, InputStreamSource content) {
         // 先落暂存区边写边算哈希：不核对完就往正式位置写，等于让任何人覆盖任意对象
         StagedContent staged = stage(content);
-        if (!staged.getSha256Hex().equalsIgnoreCase(embeddedHash(objectKey))) {
+        if (StorageKeys.isSelfAddressed(objectKey)
+                && !staged.getSha256Hex().equalsIgnoreCase(embeddedHash(objectKey))) {
             discard(staged);
             throw new BusinessException(MediaErrorCode.CONTENT_HASH_MISMATCH);
         }

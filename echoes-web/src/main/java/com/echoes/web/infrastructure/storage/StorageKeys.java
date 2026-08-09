@@ -36,9 +36,24 @@ final class StorageKeys {
         return build(THUMBNAIL_PREFIX, ownerId, contentHash, THUMBNAIL_EXTENSION);
     }
 
-    /** 客户端上传的封面帧：视频与 HEIC 的缩略图来源，Java 解不开它们的原文件。 */
+    /**
+     * 客户端上传的封面帧：视频与 HEIC 的缩略图来源，Java 解不开它们的原文件。
+     *
+     * <p><b>键里内嵌的是原文件的哈希，不是封面帧自己的</b>——服务端根本不知道封面帧的哈希
+     * （申请票据时客户端只报了原文件的）。这样定还有个好处：同一个视频重复上传拿到同一个
+     * 封面帧键，去重天然成立。代价是这个键不能用来校验封面帧自身的内容，见 {@link #isSelfAddressed}。
+     */
     static String poster(Long ownerId, String contentHash) {
         return build(POSTER_PREFIX, ownerId, contentHash, THUMBNAIL_EXTENSION);
+    }
+
+    /**
+     * 这个键内嵌的哈希，是否就是它自己那份字节的哈希。
+     *
+     * <p>只有原文件是。写入时能不能拿键里的哈希去核对刚收到的字节，全看这一条。
+     */
+    static boolean isSelfAddressed(String objectKey) {
+        return objectKey != null && objectKey.startsWith(ORIGINAL_PREFIX + "/");
     }
 
     /**

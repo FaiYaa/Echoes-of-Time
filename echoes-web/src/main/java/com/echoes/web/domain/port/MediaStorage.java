@@ -65,6 +65,8 @@ public interface MediaStorage {
      * <p>属于 URL 直传路径：字节没经过本服务，入库前必须回头向存储确认一次，
      * 否则库里会出现指向空气的记录。
      *
+     * @param expectedHash 期望的内容 SHA-256；<b>为空表示只校验存在性</b>，
+     *                     用于封面帧这类服务端根本不知道其哈希的对象
      * @throws com.echoes.common.exception.BusinessException 对象不存在时抛
      *         {@code StorageErrorCode.OBJECT_NOT_UPLOADED}；实际内容哈希与期望不符时抛
      *         {@code MediaErrorCode.CONTENT_HASH_MISMATCH}

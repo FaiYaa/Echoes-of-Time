@@ -48,6 +48,17 @@ class StorageKeysTest {
         assertThat(StorageKeys.poster(12L, HASH)).isEqualTo("posters/12/6b/ba/" + HASH + ".jpg");
     }
 
+    /** 只有原文件的键内嵌的是它自己那份字节的哈希；封面帧内嵌的是原文件的。 */
+    @Test
+    void 只有原文件键才是自身内容寻址的() {
+        assertThat(StorageKeys.isSelfAddressed(StorageKeys.original(12L, HASH, "jpg"))).isTrue();
+        assertThat(StorageKeys.isSelfAddressed(StorageKeys.poster(12L, HASH))).isFalse();
+        assertThat(StorageKeys.isSelfAddressed(StorageKeys.thumbnail(12L, HASH))).isFalse();
+        assertThat(StorageKeys.isSelfAddressed(null)).isFalse();
+        // 前缀必须整段匹配，不能被 originalsomething/ 这种蒙混过去
+        assertThat(StorageKeys.isSelfAddressed("originalsomething/12/ab/cd/x.jpg")).isFalse();
+    }
+
     @Test
     void 派生图键应同时区分源对象与处理参数() {
         String source = StorageKeys.original(12L, HASH, "jpg");

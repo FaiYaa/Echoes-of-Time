@@ -173,8 +173,9 @@ class LocalMediaStorageTest {
         assertThat(stagingFileCount()).isZero();
     }
 
+    /** 原文件的哈希校验一个字节都不放松：这是「不丢数据」的最后一道闸。 */
     @Test
-    void 接收与键内哈希不符的内容应拒收且不留下任何文件() throws IOException {
+    void 接收与键内哈希不符的原文件应拒收且不留下任何文件() throws IOException {
         String objectKey = storage.issueUpload(7L, ECHOES_SHA256, "jpg", "image/jpeg", ObjectPurpose.ORIGINAL)
                 .getObjectKey();
 
@@ -186,6 +187,48 @@ class LocalMediaStorageTest {
 
         assertThat(storage.exists(objectKey)).isFalse();
         assertThat(stagingFileCount()).isZero();
+    }
+
+    /**
+     * 封面帧的字节必然与键内嵌的哈希不同——键内嵌的是<b>原文件</b>的哈希。
+     *
+     * <p>这条用例就是「视频与 HEIC 能不能有缩略图」的全部：跳过这项校验之前，
+     * 任何一张真实的封面帧都会被拒收。
+     */
+    @Test
+    void 接收与键内哈希不同的封面帧应成功且能原样读回() throws IOException {
+        byte[] poster = "我是封面帧，和原文件完全不是一份东西".getBytes(StandardCharsets.UTF_8);
+        String objectKey = storage.issueUpload(7L, ECHOES_SHA256, "jpg", "image/jpeg", ObjectPurpose.POSTER)
+                .getObjectKey();
+        assertThat(objectKey).startsWith("posters/").contains(ECHOES_SHA256);
+        assertThat(sha256Hex(poster)).isNotEqualTo(ECHOES_SHA256);
+
+        StoredObject stored = storage.receive(objectKey, new ByteArrayResource(poster));
+
+        assertThat(stored.getObjectKey()).isEqualTo(objectKey);
+        assertThat(stored.getSha256Hex()).isEqualTo(sha256Hex(poster));
+        assertThat(stored.getSize()).isEqualTo(poster.length);
+        assertThat(storage.load(objectKey).getContentAsByteArray()).isEqualTo(poster);
+        assertThat(stagingFileCount()).isZero();
+    }
+
+    /** 封面帧入库前只问「传上来了吗」：服务端手里没有它的哈希，问不出别的。 */
+    @Test
+    void 不给期望哈希时应只校验对象是否存在() {
+        byte[] poster = "封面帧字节".getBytes(StandardCharsets.UTF_8);
+        String objectKey = storage.issueUpload(7L, ECHOES_SHA256, "jpg", "image/jpeg", ObjectPurpose.POSTER)
+                .getObjectKey();
+
+        assertThatThrownBy(() -> storage.requireUploaded(objectKey, null))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode().getCode())
+                        .isEqualTo("STORAGE_3005"));
+
+        storage.receive(objectKey, new ByteArrayResource(poster));
+
+        StoredObject stored = storage.requireUploaded(objectKey, null);
+        assertThat(stored.getSha256Hex()).isEqualTo(sha256Hex(poster));
+        assertThat(stored.getSize()).isEqualTo(poster.length);
     }
 
     @Test
