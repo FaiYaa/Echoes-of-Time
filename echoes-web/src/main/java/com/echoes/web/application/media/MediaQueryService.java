@@ -1,7 +1,6 @@
 package com.echoes.web.application.media;
 
 import com.echoes.common.constants.ApiConstants;
-import com.echoes.web.application.media.dto.MediaItemView;
 import com.echoes.web.application.media.dto.MediaPage;
 import com.echoes.web.application.media.dto.SyncCheckResponse;
 import com.echoes.web.domain.model.media.MediaCursor;
@@ -23,6 +22,7 @@ import java.util.Set;
 public class MediaQueryService {
 
     private final MediaItemRepository mediaItemRepository;
+    private final MediaItemViewAssembler mediaItemViewAssembler;
 
     /**
      * 网格列表：按拍摄时间倒序、游标分页。
@@ -49,7 +49,7 @@ public class MediaQueryService {
                 ? new MediaCursor(page.getLast().getCapturedAt(), page.getLast().getId()).encode()
                 : null;
 
-        return new MediaPage(page.stream().map(MediaItemView::from).toList(), nextCursor, hasMore);
+        return new MediaPage(mediaItemViewAssembler.toViews(page), nextCursor, hasMore);
     }
 
     /** 越界的每页条数静默收敛到合理值——翻页参数越界不是用户能理解的错误，没必要打断浏览。 */

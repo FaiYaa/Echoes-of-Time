@@ -12,11 +12,13 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 
+import java.net.URI;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.within;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -63,6 +65,33 @@ class MediaUploadIT extends MediaIntegrationTestSupport {
         assertThat((Integer) JsonPath.read(body, "$.data.item.height")).isEqualTo(600);
         assertThat((Boolean) JsonPath.read(body, "$.data.deduplicated")).isFalse();
         assertThat(mediaItemRepository.count()).isEqualTo(1);
+    }
+
+    /**
+     * 提交的响应里就带着能直接访问的 URL。
+     *
+     * <p>客户端传完一张就要立刻在网格里显示它，如果这条响应不下发 URL，它只能再拉一次列表。
+     * 重复提交（去重命中）走的是另一条分支，同样必须下发——它们都得经由 assembler。
+     */
+    @Test
+    void 提交响应应下发可直接访问的URL() throws Exception {
+        byte[] content = MediaTestFixtures.jpeg(801, 601);
+        String token = tokenOf(MOM);
+        String objectKey = uploadObject(token, "URL.jpg", content);
+        String json = commitJson(objectKey, sha256(content), "URL.jpg", null, null);
+
+        for (boolean deduplicated : new boolean[]{false, true}) {
+            String body = commitMedia(token, json)
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.deduplicated").value(deduplicated))
+                    .andReturn().getResponse().getContentAsString();
+
+            String originalUrl = JsonPath.read(body, "$.data.item.originalUrl");
+            byte[] fetched = mockMvc.perform(get(URI.create(originalUrl)))
+                    .andExpect(status().isOk())
+                    .andReturn().getResponse().getContentAsByteArray();
+            assertThat(fetched).isEqualTo(content);
+        }
     }
 
     /** 文件大小以存储里实测的为准：客户端从头到尾没机会声明它。 */

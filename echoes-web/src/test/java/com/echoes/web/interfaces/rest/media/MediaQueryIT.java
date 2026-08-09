@@ -8,13 +8,17 @@ import com.jayway.jsonpath.Configuration;
 import com.jayway.jsonpath.JsonPath;
 import com.jayway.jsonpath.Option;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpHeaders;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.web.util.UriComponentsBuilder;
 
+import java.net.URI;
 import java.util.ArrayList;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -48,6 +52,20 @@ class MediaQueryIT extends MediaIntegrationTestSupport {
 
     private List<String> filenames(String body) {
         return JsonPath.read(body, "$.data.items[*].originalFilename");
+    }
+
+    /** 读第一项的某个字符串字段；字段缺失时返回 null，模拟真实客户端的读法。 */
+    private String firstItemField(String body, String field) {
+        return JsonPath.using(LENIENT_JSON).parse(body).read("$.data.items[0]." + field, String.class);
+    }
+
+    /** 取某个用户那一行的对象键。用于构造"拿别人的键"这类越权用例。 */
+    private String storageKeyOf(String username) {
+        return mediaItemRepository.findAll().stream()
+                .filter(item -> item.getOwnerId().equals(ownerId(username)))
+                .map(MediaItem::getStorageKey)
+                .findFirst()
+                .orElseThrow();
     }
 
     @Test
@@ -152,24 +170,125 @@ class MediaQueryIT extends MediaIntegrationTestSupport {
                 .andExpect(jsonPath("$.code").value("MEDIA_4004"));
     }
 
-    /**
-     * {@code thumbnailReady} 现在等价于「客户端上传过封面帧」。
-     *
-     * <p>JPEG 的客户端不会传封面帧（服务端解得开原图），所以这里是 false——直传之后
-     * 服务端不再生成任何缩略图。Task 8 会把这个字段换成按需派生的 {@code thumbnailUrl}。
-     */
     @Test
-    void 列表项应带客户端布局所需的尺寸与缩略图标记且不泄漏存储细节() throws Exception {
+    void 列表项应带客户端布局所需的尺寸且不泄漏存储细节() throws Exception {
         uploadJpeg(MOM, "SIZED.jpg", 800, 400, "2020-01-01T00:00:00Z");
 
         mockMvc.perform(get("/api/media").header("Authorization", "Bearer " + tokenOf(MOM)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.items[0].width").value(800))
                 .andExpect(jsonPath("$.data.items[0].height").value(400))
-                .andExpect(jsonPath("$.data.items[0].thumbnailReady").value(false))
                 .andExpect(jsonPath("$.data.items[0].contentHash").isNotEmpty())
+                // 字节存在哪是服务端内部的事，客户端只认 URL
                 .andExpect(jsonPath("$.data.items[0].storageKey").doesNotExist())
-                .andExpect(jsonPath("$.data.items[0].thumbnailKey").doesNotExist());
+                .andExpect(jsonPath("$.data.items[0].posterKey").doesNotExist())
+                .andExpect(jsonPath("$.data.items[0].storageProvider").doesNotExist());
+    }
+
+    // ===== 下发的 URL =====
+
+    /**
+     * 「客户端从此只认 URL」的直接证据。
+     *
+     * <p>断言的关键在于<b>请求上不带任何 Authorization 头</b>：URL 自带签名鉴权，
+     * 换成 OSS/CDN 之后客户端也是这样直连存储的，那时它连本服务的 JWT 都递不过去。
+     */
+    @Test
+    void 列表项的originalUrl应不带任何认证头就能取回原图字节() throws Exception {
+        byte[] content = MediaTestFixtures.jpeg(300, 200);
+        upload(MOM, "DIRECT.jpg", content, "2020-01-01T00:00:00Z", false);
+
+        String originalUrl = firstItemField(list(MOM, null, null), "originalUrl");
+        assertThat(originalUrl).isNotBlank();
+
+        byte[] fetched = mockMvc.perform(get(URI.create(originalUrl)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsByteArray();
+
+        assertThat(fetched).isEqualTo(content);
+    }
+
+    /** JPEG 服务端解得开，缩略图由存储按需派生，不需要客户端上传封面帧。 */
+    @Test
+    void JPEG项的thumbnailUrl应能取到比原图小的图() throws Exception {
+        byte[] content = MediaTestFixtures.jpeg(2000, 1500);
+        upload(MOM, "BIG.jpg", content, "2020-01-01T00:00:00Z", false);
+
+        String thumbnailUrl = firstItemField(list(MOM, null, null), "thumbnailUrl");
+        assertThat(thumbnailUrl).isNotBlank();
+
+        byte[] thumbnail = mockMvc.perform(get(URI.create(thumbnailUrl)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsByteArray();
+
+        assertThat(thumbnail).hasSizeLessThan(content.length);
+    }
+
+    /**
+     * 解不开的原文件又没有封面帧 → 该字段<b>整个不出现</b>（{@code non_null} 配置）。
+     *
+     * <p>断言写成 {@code doesNotContain} 而不是读出来判 null：客户端拿到的就是这份 JSON 文本，
+     * 字段缺失是它必须容忍的形态。
+     */
+    @Test
+    void 没有封面帧的视频项不应出现thumbnailUrl字段() throws Exception {
+        upload(MOM, "NOPOSTER.mp4", MediaTestFixtures.fakeVideo(), "2020-01-01T00:00:00Z", false);
+
+        String body = list(MOM, null, null);
+
+        assertThat(body).contains("originalUrl").doesNotContain("thumbnailUrl");
+    }
+
+    /**
+     * 视频的缩略图只能来自客户端上传的封面帧。
+     *
+     * <p>断言 URL 里带的是<b>封面帧的对象键</b>：原文件是一段解不开的 mp4，
+     * 若回退没生效就根本不会有这个字段。
+     */
+    @Test
+    void 有封面帧的视频项thumbnailUrl应指向封面帧() throws Exception {
+        upload(MOM, "CLIP.mp4", MediaTestFixtures.fakeVideo(), "2020-01-01T00:00:00Z", true);
+        String posterKey = mediaItemRepository.findAll().getFirst().getPosterKey();
+        assertThat(posterKey).isNotBlank();
+
+        String thumbnailUrl = firstItemField(list(MOM, null, null), "thumbnailUrl");
+
+        assertThat(thumbnailUrl).contains(posterKey);
+        mockMvc.perform(get(URI.create(thumbnailUrl)))
+                .andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.CONTENT_TYPE, "image/jpeg"));
+    }
+
+    /**
+     * URL 自带的签名覆盖了对象键，所以它只对签发时的那一个对象有效。
+     *
+     * <p>这是「没有 JWT 也不会串号」的落点：把妈妈那条 URL 的路径换成爸爸的对象键，
+     * 签名立刻对不上。
+     */
+    @Test
+    void 一个用户的URL不能用来取另一个用户的对象() throws Exception {
+        uploadJpeg(MOM, "MINE.jpg", 120, 120, "2020-01-01T00:00:00Z");
+        uploadJpeg(DAD, "HERS.jpg", 121, 121, "2021-01-01T00:00:00Z");
+
+        String momUrl = firstItemField(list(MOM, null, null), "originalUrl");
+        String dadKey = storageKeyOf(DAD);
+        assertThat(momUrl).doesNotContain(dadKey);
+
+        String crossUser = UriComponentsBuilder.fromUriString(momUrl)
+                .replacePath("/media/o/" + dadKey)
+                .build().toUriString();
+
+        mockMvc.perform(get(URI.create(crossUser)))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("STORAGE_3003"));
+    }
+
+    /** 老字段已被 URL 取代，不能还留在响应里让客户端继续依赖。 */
+    @Test
+    void 响应里不应再出现thumbnailReady字段() throws Exception {
+        uploadJpeg(MOM, "NO_FLAG.jpg", 130, 130, "2020-01-01T00:00:00Z");
+
+        assertThat(list(MOM, null, null)).doesNotContain("thumbnailReady");
     }
 
     @Test

@@ -22,13 +22,13 @@ public class MediaContentService {
     private static final String THUMBNAIL_FILENAME_SUFFIX = ".jpg";
 
     private final MediaItemRepository mediaItemRepository;
-    private final MediaStorage mediaStorage;
+    private final MediaStorageRegistry mediaStorageRegistry;
 
     @Transactional(readOnly = true)
     public MediaContent loadOriginal(Long ownerId, Long mediaId) {
         MediaItem item = requireOwned(ownerId, mediaId);
         return new MediaContent(
-                mediaStorage.load(item.getStorageKey()),
+                storageOf(item.getStorageProvider()).load(item.getStorageKey()),
                 item.getContentType(),
                 item.getOriginalFilename(),
                 item.getContentHash());
@@ -41,10 +41,21 @@ public class MediaContentService {
             throw new BusinessException(MediaErrorCode.THUMBNAIL_NOT_FOUND);
         }
         return new MediaContent(
-                mediaStorage.load(item.getPosterKey()),
+                // 封面帧的存储按 posterProvider 取：两列独立，允许将来与原文件分别迁移
+                storageOf(item.getPosterProvider()).load(item.getPosterKey()),
                 MediaType.IMAGE_JPEG_VALUE,
                 item.getContentHash() + THUMBNAIL_FILENAME_SUFFIX,
                 item.getContentHash() + THUMBNAIL_ETAG_SUFFIX);
+    }
+
+    /**
+     * 按<b>这一行记录上的</b> provider 取存储，不是配置开关指定的那个。
+     *
+     * <p>{@code registry.current()} 只服务于写入；读一律按行分发，否则把开关翻到新存储的
+     * 那一刻，存量照片就全都去新存储里找一个不存在的对象了。
+     */
+    private MediaStorage storageOf(String provider) {
+        return mediaStorageRegistry.of(provider);
     }
 
     /**

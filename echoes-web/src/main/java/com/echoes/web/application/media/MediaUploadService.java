@@ -54,6 +54,7 @@ public class MediaUploadService {
     private static final int OWNER_SEGMENT_INDEX = 1;
 
     private final MediaItemRepository mediaItemRepository;
+    private final MediaItemViewAssembler mediaItemViewAssembler;
     private final MediaMetadataExtractor mediaMetadataExtractor;
     private final MediaStorageRegistry mediaStorageRegistry;
     private final MediaUploadTicketRepository mediaUploadTicketRepository;
@@ -74,7 +75,8 @@ public class MediaUploadService {
         if (existing.isPresent()) {
             // 已经有了：连传都不用传，不签发任何 URL，也不写票据——否则就是凭空制造孤儿记录
             MediaItem item = existing.get();
-            return new UploadTicketResponse(true, MediaItemView.from(item), item.getStorageKey(), null, null);
+            return new UploadTicketResponse(true, mediaItemViewAssembler.toView(item),
+                    item.getStorageKey(), null, null);
         }
 
         MediaStorage storage = mediaStorageRegistry.current();
@@ -120,7 +122,7 @@ public class MediaUploadService {
         Optional<MediaItem> existing = mediaItemRepository.findByOwnerIdAndContentHash(ownerId, hash);
         if (existing.isPresent()) {
             log.debug("内容已备份过，跳过写入 owner={} hash={}", ownerId, hash);
-            return new MediaUploadResult(MediaItemView.from(existing.get()), true);
+            return new MediaUploadResult(mediaItemViewAssembler.toView(existing.get()), true);
         }
 
         MediaItemView item = persist(ownerId, request, resolved, storage, stored, posterObjectKey);
@@ -211,11 +213,11 @@ public class MediaUploadService {
         item.setPosterProvider(posterObjectKey != null ? storage.provider() : null);
 
         try {
-            return MediaItemView.from(mediaItemRepository.saveAndFlush(item));
+            return mediaItemViewAssembler.toView(mediaItemRepository.saveAndFlush(item));
         } catch (DataIntegrityViolationException ex) {
             // 并发下另一个请求先落库了。原文件内容寻址、字节相同，直接返回它已有的那条
             return mediaItemRepository.findByOwnerIdAndContentHash(ownerId, stored.getSha256Hex())
-                    .map(MediaItemView::from)
+                    .map(mediaItemViewAssembler::toView)
                     .orElseThrow(() -> ex);
         }
     }

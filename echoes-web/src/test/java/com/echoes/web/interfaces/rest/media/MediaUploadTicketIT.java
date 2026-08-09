@@ -99,6 +99,8 @@ class MediaUploadTicketIT extends MediaIntegrationTestSupport {
         Number returnedId = JsonPath.read(body, "$.data.item.id");
         assertThat(returnedId.longValue()).isEqualTo(itemId.longValue());
         assertThat(body).doesNotContain("\"upload\"");
+        // 去重命中这一支同样要走 assembler：客户端拿到这条就直接显示，没有 URL 就是一张白图
+        assertThat(JsonPath.<String>read(body, "$.data.item.originalUrl")).isNotBlank();
         // 库里只有第一次上传留下的那一条（提交时已置为 COMMITTED），本次申请没有再写第二条
         assertThat(mediaUploadTicketRepository.count()).isEqualTo(1);
     }
