@@ -1,8 +1,10 @@
 package com.echoes.web.interfaces.rest.media;
 
 import com.echoes.common.constants.SecurityConstants;
+import com.echoes.common.exception.BusinessException;
 import com.echoes.common.result.ApiResponse;
 import com.echoes.web.application.media.MediaObjectService;
+import com.echoes.web.domain.error.StorageErrorCode;
 import com.echoes.web.domain.model.media.MediaObjectContent;
 import com.echoes.web.domain.port.ObjectGateway;
 
@@ -94,9 +96,18 @@ public class MediaObjectController {
      *
      * <p>用 Spring 解析好的路径而不是自己 split {@code getRequestURI()}：后者是编码过的，
      * 自己解一遍必然与签名时用的原值对不上。
+     *
+     * <p><b>长度守卫不是防御性编程，是必需的</b>：{@code PathPattern} 的 {@code /**} 匹配零段，
+     * 所以裸路径 {@code /media/o} 也会落到本方法，此时 {@code path} 比前缀还短，
+     * 直接 substring 会抛 {@code StringIndexOutOfBoundsException}——本端点是公开的，
+     * 那等于让未认证请求随手刷出 500 与整页 ERROR 堆栈。抛与其它非法请求相同的错误码，
+     * 不给攻击者任何可区分的信号。
      */
     private String extractObjectKey(HttpServletRequest request) {
         String path = (String) request.getAttribute(HandlerMapping.PATH_WITHIN_HANDLER_MAPPING_ATTRIBUTE);
+        if (path == null || path.length() <= SecurityConstants.OBJECT_PATH_PREFIX.length()) {
+            throw new BusinessException(StorageErrorCode.SIGNATURE_INVALID);
+        }
         return path.substring(SecurityConstants.OBJECT_PATH_PREFIX.length());
     }
 }

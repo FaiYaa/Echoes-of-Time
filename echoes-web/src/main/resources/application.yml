@@ -41,6 +41,20 @@ spring:
     multipart:
       max-file-size: 2GB
       max-request-size: 2GB
+      # ★ 必须是 true，不要改回默认值 ★
+      #
+      # DispatcherServlet.doDispatch 的第一步是 checkMultipart(request)，它**早于 getHandler()**。
+      # 为 false 时容器会在任何 handler（因而也在任何鉴权、任何验签）跑起来之前，
+      # 把整个 multipart 请求体落到临时目录——上面 max-request-size 又放到了 2GB。
+      #
+      # /media/o/** 在 SecurityConstants.PUBLIC_PATHS 里，Spring Security 完全放行，
+      # 于是「未登录、签名随便填」的请求也能让服务端先写 2GB 临时文件再回 403，
+      # 并发几条即可写满磁盘。这条配置就是那道闸。
+      #
+      # 改成 true 后解析推迟到真正有人取 part 时才发生：对象端点只用
+      # request.getInputStream()，永远不触发解析；老的 POST /api/media 由 @RequestPart
+      # 的参数解析器触发懒解析，行为不变（见 MediaUploadIT）。
+      resolve-lazily: true
 
 server:
   port: 8080
