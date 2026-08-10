@@ -37,8 +37,9 @@ import java.time.Duration;
  * <p>对象键来自 URL，是攻击面。本类<b>不解析、不拼装</b>它，原样交给应用服务，
  * 由存储实现去做根目录约束检查——路径穿越的防线只能有一处，散在两处必然对不齐。
  *
- * <p>{@code @ConditionalOnBean(ObjectGateway.class)}：换成 OSS 后字节由 OSS 收发，
- * 那个 bean 不存在，本端点自动不注册。
+ * <p>{@code @ConditionalOnBean(ObjectGateway.class)} 表达的是意图，不是接了 OSS 之后会生效的开关：
+ * {@code LocalMediaStorage} 是无条件注册的 bean，且必须继续注册（存量的 local 行要靠它读出来），
+ * 所以这条恒为真，本端点恒会注册；接 OSS 之后它只是不再服务新对象。
  */
 @RestController
 @ConditionalOnBean(ObjectGateway.class)

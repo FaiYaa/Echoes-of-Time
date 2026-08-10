@@ -42,7 +42,7 @@ com.echoes.web
 | 仓储**接口** | `domain/repository/` | 纯抽象，签名里不许出现 `Limit`/`Sort`/`Page` 等 Spring Data 类型 |
 | 仓储**实现** | `infrastructure/persistence/` | `*JpaRepository`（包级私有）+ `*RepositoryImpl` 适配 |
 | 纯领域规则 | `domain/service/` | 如 `CapturedAtResolver`、`MediaTypeResolver` |
-| 出站端口 | `domain/port/` | `MediaStorage`、`MediaMetadataExtractor`、`ThumbnailGenerator`、`CredentialAuthenticator`、`AccessTokenIssuer` |
+| 出站端口 | `domain/port/` | `MediaStorage`、`ObjectGateway`、`MediaMetadataExtractor`、`CredentialAuthenticator`、`AccessTokenIssuer` |
 | 端口实现 | `infrastructure/<技术>/` | 实现类带技术前缀，如 `ExifMediaMetadataExtractor` |
 | 错误码 | `domain/error/` | 是对外发布契约的一部分，集中一处才能一眼看全 |
 | `@ConfigurationProperties` | 与被配置者同包 | `JwtProperties` 在 `security/`，`StorageProperties` 在 `storage/` |
@@ -143,7 +143,7 @@ CREATE DATABASE echoes_of_time_test;  -- 集成测试（会被反复清空，务
      "needPoster": false }   // 视频与 HEIC 传 true
    ```
    返回 `alreadyExists=true` 时**直接跳到下一项**，连传都不用传。
-   否则拿到 `upload: { url, method, headers, expiresAt }`（`needPoster` 时还有 `posterUpload`）。
+   否则拿到 `upload: { url, method, headers, objectKey, expiresAt }`（`needPoster` 时还有 `posterUpload`）。
 
    **② 直传** 按 `upload.method`（`PUT`）请求 `upload.url`，带上 `upload.headers` 里的头，body 是**原文件裸字节**。
    **不要用 multipart**——对象端点只收裸字节，multipart 请求会被直接拒绝。
@@ -151,9 +151,9 @@ CREATE DATABASE echoes_of_time_test;  -- 集成测试（会被反复清空，务
 
    **③ 提交** `POST /api/media`
    ```jsonc
-   { "objectKey": "<①返回的>", "contentHash": "<SHA-256>", "filename": "IMG_0001.jpg",
+   { "objectKey": "<①返回的 upload.objectKey>", "contentHash": "<SHA-256>", "filename": "IMG_0001.jpg",
      "capturedAt": "2019-05-01T08:30:00Z",      // 可选但强烈建议
-     "posterObjectKey": "<②传了封面帧才有>" }
+     "posterObjectKey": "<②传了封面帧才有，取自 posterUpload.objectKey>" }
    ```
    `capturedAt` 取自 `PHAsset.creationDate` / `MediaStore.DATE_TAKEN`，不传的话老照片可能排到"今天"。
 
@@ -190,8 +190,11 @@ echoes:
 ### 将来接对象存储要动哪些文件
 
 1. 新增 `infrastructure/storage/OssMediaStorage implements MediaStorage`
-   —— **不要实现 `ObjectGateway`**。那个端口是给「字节由本服务自己托管」的实现用的；
-   OSS 自己收发字节，`ObjectGateway` bean 不存在时 `/media/o/**` 的控制器会自动不注册。
+   —— **不要实现 `ObjectGateway`**。那个端口是给「字节由本服务自己托管」的实现用的，OSS 自己收发字节。
+   **`LocalMediaStorage` 必须继续注册为 bean，不能删或改成按开关禁用**：它是 `ObjectGateway` 唯一的实现，
+   注册表里留着 `local` 正是为了让存量的 `storage_provider = local` 行还能被 `registry.of("local")`
+   读出来——`LocalMediaStorage.issueDownloadUrl` 签出的就是指向 `/media/o/**` 的 URL。切到 `oss` 之后
+   `/media/o/**` 不再服务新对象，但仍要服务这些存量对象，直到它们被搬去 OSS 并改写该列为止。
 2. 新增 `StorageProperties.Oss` 配置段（endpoint / bucket / ak / sk / cdn 域名）。
 3. 把 `echoes.storage.provider` 改成 `oss`。
 
