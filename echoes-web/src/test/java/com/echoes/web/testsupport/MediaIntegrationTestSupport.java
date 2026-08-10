@@ -156,9 +156,14 @@ public abstract class MediaIntegrationTestSupport {
     // ===== 三步串起来 =====
 
     /**
-     * 走完整的三步流程上传一份内容，返回提交接口的响应 JSON。
+     * 走完整的三步流程上传一份内容。
      *
-     * <p>票据已命中去重时不再 PUT，直接提交——这正是客户端重试时会走到的路径。
+     * <p><b>返回的 JSON 有两种形状，调用方要留意</b>：
+     * <ul>
+     *   <li>正常路径 → <b>提交接口</b>的响应 {@code {deduplicated, item}}</li>
+     *   <li>申请票据时就命中去重 → 直接返回<b>票据接口</b>的响应 {@code {alreadyExists, item}}，
+     *       既不 PUT 也不提交（真实客户端此时连传都不用传）。两种形状里 {@code item} 都在。</li>
+     * </ul>
      *
      * @param withPoster 是否额外上传封面帧。传的是 {@link #posterBytes()}——一张与任何原文件
      *                   都不同的小图，断言时可以直接拿它比对，证明读回来的确实是封面帧
