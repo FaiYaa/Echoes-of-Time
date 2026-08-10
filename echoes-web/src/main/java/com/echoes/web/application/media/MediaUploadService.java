@@ -50,6 +50,8 @@ public class MediaUploadService {
     // 封面帧统一按 jpg/image-jpeg 处理，与 StorageKeys.poster 的约定一致
     private static final String POSTER_EXTENSION = "jpg";
     private static final String POSTER_CONTENT_TYPE = "image/jpeg";
+    /** 封面帧是客户端生成的缩略图，不该超过这个；请求 DTO 里没有单独的封面帧大小字段。 */
+    private static final long POSTER_MAX_BYTES = 20L * 1024 * 1024;
     /** 对象键形如 {@code originals/{ownerId}/ab/cd/{hash}.jpg}，第 2 段就是归属用户。 */
     private static final int OWNER_SEGMENT_INDEX = 1;
 
@@ -75,23 +77,22 @@ public class MediaUploadService {
         if (existing.isPresent()) {
             // 已经有了：连传都不用传，不签发任何 URL，也不写票据——否则就是凭空制造孤儿记录
             MediaItem item = existing.get();
-            return new UploadTicketResponse(true, mediaItemViewAssembler.toView(item),
-                    item.getStorageKey(), null, null);
+            return new UploadTicketResponse(true, mediaItemViewAssembler.toView(item), null, null);
         }
 
         MediaStorage storage = mediaStorageRegistry.current();
         UploadTarget upload = storage.issueUpload(ownerId, hash, resolved.getExtension(),
                 resolved.getContentType(), ObjectPurpose.ORIGINAL);
-        saveTicket(ownerId, storage.provider(), hash, ObjectPurpose.ORIGINAL, upload);
+        saveTicket(ownerId, storage.provider(), hash, ObjectPurpose.ORIGINAL, upload, request.getFileSize());
 
         UploadTarget posterUpload = null;
         if (request.isNeedPoster()) {
             posterUpload = storage.issueUpload(ownerId, hash, POSTER_EXTENSION, POSTER_CONTENT_TYPE,
                     ObjectPurpose.POSTER);
-            saveTicket(ownerId, storage.provider(), hash, ObjectPurpose.POSTER, posterUpload);
+            saveTicket(ownerId, storage.provider(), hash, ObjectPurpose.POSTER, posterUpload, POSTER_MAX_BYTES);
         }
 
-        return new UploadTicketResponse(false, null, upload.getObjectKey(), upload, posterUpload);
+        return new UploadTicketResponse(false, null, upload, posterUpload);
     }
 
     /**
@@ -154,12 +155,13 @@ public class MediaUploadService {
     }
 
     private void saveTicket(Long ownerId, String storageProvider, String contentHash,
-                            ObjectPurpose purpose, UploadTarget target) {
+                            ObjectPurpose purpose, UploadTarget target, long fileSize) {
         MediaUploadTicket ticket = new MediaUploadTicket();
         ticket.setOwnerId(ownerId);
         ticket.setStorageProvider(storageProvider);
         ticket.setObjectKey(target.getObjectKey());
         ticket.setContentHash(contentHash);
+        ticket.setFileSize(fileSize);
         ticket.setPurpose(purpose);
         ticket.setStatus(UploadTicketStatus.PENDING);
         ticket.setExpiresAt(target.getExpiresAt());

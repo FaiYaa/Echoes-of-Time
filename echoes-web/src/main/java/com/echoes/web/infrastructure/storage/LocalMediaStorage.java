@@ -169,17 +169,22 @@ public class LocalMediaStorage implements MediaStorage, ObjectGateway {
      *
      * <p>放松的只是内容校验，<b>访问控制一点没松</b>：谁能往某个键写字节，仍然由签名管着，
      * 而签名只由后端在确认归属之后签发。
+     *
+     * <p><b>{@code maxBytes} 是独立于哈希校验的另一道闸</b>：超过它同样抛
+     * {@code MediaErrorCode.CONTENT_HASH_MISMATCH} 且不留下任何文件——语义上仍是"实际内容与
+     * 声明不符"，不为此新开错误码。
      */
     @Override
-    public StoredObject receive(String objectKey, InputStreamSource content) {
-        // 先落暂存区边写边算哈希：不核对完就往正式位置写，等于让任何人覆盖任意对象
-        StagedContent staged = stage(content);
+    public StoredObject receive(String objectKey, InputStreamSource content, long maxBytes) {
+        // 键先解析：非法键（如路径穿越）当场失败，不为一个注定失败的请求先写几个 GB 的暂存文件
+        Path target = resolve(objectKey);
+        // 再落暂存区边写边算哈希：不核对完就往正式位置写，等于让任何人覆盖任意对象
+        StagedContent staged = stage(content, maxBytes);
         if (StorageKeys.isSelfAddressed(objectKey)
                 && !staged.getSha256Hex().equalsIgnoreCase(embeddedHash(objectKey))) {
             discard(staged);
             throw new BusinessException(MediaErrorCode.CONTENT_HASH_MISMATCH);
         }
-        Path target = resolve(objectKey);
         try {
             Files.createDirectories(target.getParent());
             Files.move(resolve(staged.getStagingKey()), target, StandardCopyOption.REPLACE_EXISTING);
@@ -215,9 +220,11 @@ public class LocalMediaStorage implements MediaStorage, ObjectGateway {
                 hash + "." + StorageKeys.THUMBNAIL_EXTENSION, hash + "-" + transform.getMaxEdge());
     }
 
-    // ===== 老的 multipart 路径（Task 9 会删除）=====
-
-    private StagedContent stage(InputStreamSource content) {
+    /**
+     * 边写边算哈希落到暂存区；累计字节数一旦超过 {@code maxBytes} 立刻中断并清掉暂存文件——
+     * 不能等写完几个 GB 才发现声明的大小是假的。
+     */
+    private StagedContent stage(InputStreamSource content, long maxBytes) {
         String stagingKey = STAGING_PREFIX + "/" + UUID.randomUUID();
         Path target = resolve(stagingKey);
         MessageDigest digest = newDigest();
@@ -225,14 +232,40 @@ public class LocalMediaStorage implements MediaStorage, ObjectGateway {
         try {
             Files.createDirectories(target.getParent());
             try (InputStream in = new DigestInputStream(content.getInputStream(), digest)) {
-                size = Files.copy(in, target, StandardCopyOption.REPLACE_EXISTING);
+                size = copyLimited(in, target, maxBytes);
             }
         } catch (IOException ex) {
             throw new BusinessException(StorageErrorCode.STORAGE_FAILURE, "写入暂存文件失败", ex);
+        } catch (BusinessException ex) {
+            try {
+                Files.deleteIfExists(target);
+            } catch (IOException cleanupEx) {
+                log.warn("清理超限的暂存文件失败: {}", stagingKey, cleanupEx);
+            }
+            throw ex;
         }
         return new StagedContent(stagingKey, HexFormat.of().formatHex(digest.digest()), size);
     }
 
+    /**
+     * 边读边写边计数；一旦累计超过 {@code maxBytes} 就中断，抛
+     * {@code MediaErrorCode.CONTENT_HASH_MISMATCH}（实际内容超出了声明的大小，复用同一个语义）。
+     */
+    private long copyLimited(InputStream in, Path target, long maxBytes) throws IOException {
+        try (OutputStream out = Files.newOutputStream(target)) {
+            byte[] buffer = new byte[8192];
+            long total = 0;
+            int read;
+            while ((read = in.read(buffer)) != -1) {
+                total += read;
+                if (total > maxBytes) {
+                    throw new BusinessException(MediaErrorCode.CONTENT_HASH_MISMATCH);
+                }
+                out.write(buffer, 0, read);
+            }
+            return total;
+        }
+    }
 
     private void discard(StagedContent staged) {
         try {
@@ -243,7 +276,6 @@ public class LocalMediaStorage implements MediaStorage, ObjectGateway {
         }
     }
 
-
     @Override
     public Resource load(String storageKey) {
         Path path = resolve(storageKey);
@@ -251,11 +283,6 @@ public class LocalMediaStorage implements MediaStorage, ObjectGateway {
             throw new BusinessException(StorageErrorCode.CONTENT_MISSING);
         }
         return new FileSystemResource(path);
-    }
-
-    @Override
-    public boolean exists(String storageKey) {
-        return Files.isRegularFile(resolve(storageKey));
     }
 
     // ===== 内部 =====

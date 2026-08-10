@@ -52,7 +52,7 @@ class MediaUploadTicketIT extends MediaIntegrationTestSupport {
         String url = JsonPath.read(body, "$.data.upload.url");
         assertThat(url).contains("/media/o/").contains("expires=").contains("sig=");
         assertThat((String) JsonPath.read(body, "$.data.upload.method")).isEqualTo("PUT");
-        String objectKey = JsonPath.read(body, "$.data.objectKey");
+        String objectKey = JsonPath.read(body, "$.data.upload.objectKey");
         assertThat(objectKey).startsWith("originals/" + ownerId + "/");
 
         MediaUploadTicket ticket = mediaUploadTicketRepository
@@ -168,8 +168,8 @@ class MediaUploadTicketIT extends MediaIntegrationTestSupport {
         MvcResult momResult = issueTicket(MOM, hash, "SHARED.jpg", 1000, false);
         MvcResult dadResult = issueTicket(DAD, hash, "SHARED.jpg", 1000, false);
 
-        String momKey = JsonPath.read(momResult.getResponse().getContentAsString(), "$.data.objectKey");
-        String dadKey = JsonPath.read(dadResult.getResponse().getContentAsString(), "$.data.objectKey");
+        String momKey = JsonPath.read(momResult.getResponse().getContentAsString(), "$.data.upload.objectKey");
+        String dadKey = JsonPath.read(dadResult.getResponse().getContentAsString(), "$.data.upload.objectKey");
 
         assertThat(momKey).isNotEqualTo(dadKey);
         assertThat(momKey).contains("/" + ownerId(MOM) + "/");

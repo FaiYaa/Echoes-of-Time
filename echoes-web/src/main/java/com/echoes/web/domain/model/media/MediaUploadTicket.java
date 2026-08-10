@@ -38,6 +38,15 @@ public class MediaUploadTicket extends BaseEntity {
     @Column(name = "content_hash", nullable = false, length = 64)
     private String contentHash;
 
+    /**
+     * 声明的字节数，用作 {@code receive} 阶段的写入上限。
+     *
+     * <p>可为 null（历史行或将来某种签发路径没有可靠的大小来源）——查到票据但这一列是 null，
+     * 与压根查不到票据一样，都要退回调用方的兜底上限，不能当作"无限"处理。
+     */
+    @Column(name = "file_size")
+    private Long fileSize;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 16)
     private ObjectPurpose purpose;

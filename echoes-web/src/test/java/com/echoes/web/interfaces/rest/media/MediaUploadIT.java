@@ -41,7 +41,7 @@ class MediaUploadIT extends MediaIntegrationTestSupport {
     private String uploadObject(String token, String filename, byte[] content) throws Exception {
         String ticket = issueUploadTicket(token, filename, content, false);
         putObject(JsonPath.read(ticket, "$.data.upload.url"), content).andExpect(status().isOk());
-        return JsonPath.read(ticket, "$.data.objectKey");
+        return JsonPath.read(ticket, "$.data.upload.objectKey");
     }
 
     // ===== 1. 完整走通三步 =====
@@ -160,7 +160,7 @@ class MediaUploadIT extends MediaIntegrationTestSupport {
         String token = tokenOf(MOM);
         // 只申请票据，不 PUT
         String ticket = issueUploadTicket(token, "NOT_UPLOADED.jpg", content, false);
-        String objectKey = JsonPath.read(ticket, "$.data.objectKey");
+        String objectKey = JsonPath.read(ticket, "$.data.upload.objectKey");
 
         commitMedia(token, commitJson(objectKey, sha256(content), "NOT_UPLOADED.jpg", null, null))
                 .andExpect(status().isConflict())

@@ -345,6 +345,38 @@ class MediaObjectIT extends MediaIntegrationTestSupport {
                 .andExpect(jsonPath("$.code").value("STORAGE_3003"));
     }
 
+    // ===== 12. 声明大小上限 =====
+
+    /**
+     * 申请票据时声明的 {@code fileSize} 是写入的硬上限，不是一个只在校验层走个过场的数字。
+     *
+     * <p>字节数一旦超过它就必须当场中断——不能指望"反正最后还要核对内容哈希"来兜底，
+     * 那样的话一个只声明了几 KB 的签名 URL 就能被拿去写任意大的文件。
+     */
+    @Test
+    void PUT字节数超过申请时声明的fileSize应返回400且不落盘() throws Exception {
+        byte[] content = MediaTestFixtures.jpeg(370, 370);
+        String body = """
+                {"contentHash":"%s","filename":"OVER_LIMIT.jpg","fileSize":%d,"needPoster":false}
+                """.formatted(sha256(content), content.length - 1);
+        String ticket = mockMvc.perform(post("/api/media/uploads")
+                        .header("Authorization", "Bearer " + tokenOf(MOM))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        String objectKey = objectKeyOf(ticket);
+
+        putObject(uploadUrlOf(ticket), content)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("MEDIA_4003"));
+
+        // 中断的写入不能留下任何文件：这个键之后还是"没传过"
+        mockMvc.perform(get(URI.create(downloadUrl(objectKey))))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("STORAGE_3002"));
+    }
+
     // ===== 测试脚手架 =====
 
     /** 申请一张上传票据，返回整个响应 JSON。 */
@@ -372,7 +404,7 @@ class MediaObjectIT extends MediaIntegrationTestSupport {
     }
 
     private static String objectKeyOf(String ticketBody) {
-        return JsonPath.read(ticketBody, "$.data.objectKey");
+        return JsonPath.read(ticketBody, "$.data.upload.objectKey");
     }
 
     /** 下载 URL 由存储实现签发——比在测试里自己重算签名可靠。 */

@@ -42,6 +42,9 @@ class LocalMediaStorageTest {
 
     private static final String BASE_URL = "http://localhost:8080";
 
+    /** 大多数用例不关心大小上限，用它当"不设限"。 */
+    private static final long UNLIMITED = Long.MAX_VALUE;
+
     @TempDir
     Path root;
 
@@ -164,7 +167,7 @@ class LocalMediaStorageTest {
         String objectKey = storage.issueUpload(7L, ECHOES_SHA256, "jpg", "image/jpeg", ObjectPurpose.ORIGINAL)
                 .getObjectKey();
 
-        StoredObject stored = storage.receive(objectKey, new ByteArrayResource(content));
+        StoredObject stored = storage.receive(objectKey, new ByteArrayResource(content), UNLIMITED);
 
         assertThat(stored.getObjectKey()).isEqualTo(objectKey);
         assertThat(stored.getSha256Hex()).isEqualTo(ECHOES_SHA256);
@@ -180,12 +183,15 @@ class LocalMediaStorageTest {
                 .getObjectKey();
 
         assertThatThrownBy(() -> storage.receive(objectKey,
-                new ByteArrayResource("被掉包的内容".getBytes(StandardCharsets.UTF_8))))
+                new ByteArrayResource("被掉包的内容".getBytes(StandardCharsets.UTF_8)), UNLIMITED))
                 .isInstanceOf(BusinessException.class)
                 .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode().getCode())
                         .isEqualTo("MEDIA_4003"));
 
-        assertThat(storage.exists(objectKey)).isFalse();
+        assertThatThrownBy(() -> storage.load(objectKey))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode().getCode())
+                        .isEqualTo("STORAGE_3002"));
         assertThat(stagingFileCount()).isZero();
     }
 
@@ -203,7 +209,7 @@ class LocalMediaStorageTest {
         assertThat(objectKey).startsWith("posters/").contains(ECHOES_SHA256);
         assertThat(sha256Hex(poster)).isNotEqualTo(ECHOES_SHA256);
 
-        StoredObject stored = storage.receive(objectKey, new ByteArrayResource(poster));
+        StoredObject stored = storage.receive(objectKey, new ByteArrayResource(poster), UNLIMITED);
 
         assertThat(stored.getObjectKey()).isEqualTo(objectKey);
         assertThat(stored.getSha256Hex()).isEqualTo(sha256Hex(poster));
@@ -224,7 +230,7 @@ class LocalMediaStorageTest {
                 .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode().getCode())
                         .isEqualTo("STORAGE_3005"));
 
-        storage.receive(objectKey, new ByteArrayResource(poster));
+        storage.receive(objectKey, new ByteArrayResource(poster), UNLIMITED);
 
         StoredObject stored = storage.requireUploaded(objectKey, null);
         assertThat(stored.getSha256Hex()).isEqualTo(sha256Hex(poster));
@@ -243,7 +249,7 @@ class LocalMediaStorageTest {
     void 校验已上传但哈希不符的对象应抛出哈希不一致() {
         String objectKey = storage.issueUpload(7L, ECHOES_SHA256, "jpg", "image/jpeg", ObjectPurpose.ORIGINAL)
                 .getObjectKey();
-        storage.receive(objectKey, new ByteArrayResource("echoes".getBytes(StandardCharsets.UTF_8)));
+        storage.receive(objectKey, new ByteArrayResource("echoes".getBytes(StandardCharsets.UTF_8)), UNLIMITED);
 
         assertThatThrownBy(() -> storage.requireUploaded(objectKey, "0".repeat(64)))
                 .isInstanceOf(BusinessException.class)
@@ -255,7 +261,7 @@ class LocalMediaStorageTest {
     void 校验已上传且哈希相符的对象应返回对象信息() {
         String objectKey = storage.issueUpload(7L, ECHOES_SHA256, "jpg", "image/jpeg", ObjectPurpose.ORIGINAL)
                 .getObjectKey();
-        storage.receive(objectKey, new ByteArrayResource("echoes".getBytes(StandardCharsets.UTF_8)));
+        storage.receive(objectKey, new ByteArrayResource("echoes".getBytes(StandardCharsets.UTF_8)), UNLIMITED);
 
         // 大小写不敏感：客户端算出来的哈希可能是大写
         StoredObject stored = storage.requireUploaded(objectKey, ECHOES_SHA256.toUpperCase());
@@ -270,7 +276,7 @@ class LocalMediaStorageTest {
         byte[] content = "echoes".getBytes(StandardCharsets.UTF_8);
         String objectKey = storage.issueUpload(7L, ECHOES_SHA256, "jpg", "image/jpeg", ObjectPurpose.ORIGINAL)
                 .getObjectKey();
-        storage.receive(objectKey, new ByteArrayResource(content));
+        storage.receive(objectKey, new ByteArrayResource(content), UNLIMITED);
 
         MediaObjectContent read = storage.read(objectKey, null);
 
@@ -285,7 +291,7 @@ class LocalMediaStorageTest {
         byte[] jpeg = MediaTestFixtures.jpeg(1200, 800);
         String hash = sha256Hex(jpeg);
         String objectKey = storage.issueUpload(7L, hash, "jpg", "image/jpeg", ObjectPurpose.ORIGINAL).getObjectKey();
-        storage.receive(objectKey, new ByteArrayResource(jpeg));
+        storage.receive(objectKey, new ByteArrayResource(jpeg), UNLIMITED);
 
         MediaObjectContent first = storage.read(objectKey, new ImageTransform(512));
 
@@ -321,16 +327,6 @@ class LocalMediaStorageTest {
         assertThat(LocalMediaStorage.PROVIDER).isEqualTo("local");
     }
 
-    // ===== 老的 multipart 路径（Task 9 前必须保持可用）=====
-
-
-
-
-
-
-
-
-
     @Test
     void 读取不存在的键应抛出内容缺失业务异常() {
         assertThatThrownBy(() -> storage.load("originals/7/aa/bb/nope.jpg"))
@@ -340,15 +336,43 @@ class LocalMediaStorageTest {
     }
 
     @Test
-    void 不存在的键exists应返回false() {
-        assertThat(storage.exists("originals/7/aa/bb/nope.jpg")).isFalse();
-    }
-
-    @Test
     void 越出根目录的存储键应被拒绝() {
         assertThatThrownBy(() -> storage.load("../../etc/passwd"))
                 .isInstanceOf(BusinessException.class)
                 .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode().getCode())
                         .isEqualTo("STORAGE_3001"));
+    }
+
+    // ===== 大小上限 =====
+
+    /** 写超过声明大小应立即中断，且不留下任何暂存文件——不能等写完几个 GB 才发现声明是假的。 */
+    @Test
+    void 写入超过maxBytes应中断并清掉暂存文件且不落盘() throws IOException {
+        byte[] content = "echoes".getBytes(StandardCharsets.UTF_8);
+        String objectKey = storage.issueUpload(7L, ECHOES_SHA256, "jpg", "image/jpeg", ObjectPurpose.ORIGINAL)
+                .getObjectKey();
+
+        assertThatThrownBy(() -> storage.receive(objectKey, new ByteArrayResource(content), content.length - 1))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode().getCode())
+                        .isEqualTo("MEDIA_4003"));
+
+        assertThatThrownBy(() -> storage.load(objectKey))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode().getCode())
+                        .isEqualTo("STORAGE_3002"));
+        assertThat(stagingFileCount()).isZero();
+    }
+
+    /** 边界值：字节数正好等于上限应该成功，不能失之毫厘。 */
+    @Test
+    void 写入字节数正好等于maxBytes应成功() {
+        byte[] content = "echoes".getBytes(StandardCharsets.UTF_8);
+        String objectKey = storage.issueUpload(7L, ECHOES_SHA256, "jpg", "image/jpeg", ObjectPurpose.ORIGINAL)
+                .getObjectKey();
+
+        StoredObject stored = storage.receive(objectKey, new ByteArrayResource(content), content.length);
+
+        assertThat(stored.getSize()).isEqualTo(content.length);
     }
 }

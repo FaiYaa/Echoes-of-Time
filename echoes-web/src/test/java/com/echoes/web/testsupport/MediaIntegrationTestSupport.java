@@ -168,15 +168,18 @@ public abstract class MediaIntegrationTestSupport {
         String token = tokenOf(username);
         String ticket = issueUploadTicket(token, filename, content, withPoster);
 
-        String objectKey = JsonPath.read(ticket, "$.data.objectKey");
+        // 去重命中：真实客户端连传都不用传，直接跳过——票据响应里没有 upload，取不出对象键
+        if (JsonPath.<Boolean>read(ticket, "$.data.alreadyExists")) {
+            return ticket;
+        }
+
+        String objectKey = JsonPath.read(ticket, "$.data.upload.objectKey");
+        putObject(JsonPath.read(ticket, "$.data.upload.url"), content).andExpect(status().isOk());
         String posterObjectKey = null;
-        if (!JsonPath.<Boolean>read(ticket, "$.data.alreadyExists")) {
-            putObject(JsonPath.read(ticket, "$.data.upload.url"), content).andExpect(status().isOk());
-            if (withPoster) {
-                posterObjectKey = JsonPath.read(ticket, "$.data.posterUpload.objectKey");
-                putObject(JsonPath.read(ticket, "$.data.posterUpload.url"), posterBytes())
-                        .andExpect(status().isOk());
-            }
+        if (withPoster) {
+            posterObjectKey = JsonPath.read(ticket, "$.data.posterUpload.objectKey");
+            putObject(JsonPath.read(ticket, "$.data.posterUpload.url"), posterBytes())
+                    .andExpect(status().isOk());
         }
 
         return commitMedia(token, commitJson(objectKey, sha256(content), filename, capturedAt, posterObjectKey))

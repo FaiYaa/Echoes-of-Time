@@ -24,6 +24,11 @@ public class UploadTicketRequest {
     @NotBlank(message = "文件名不能为空")
     private String filename;
 
+    /**
+     * 原文件的字节数。落进这张票据里，PUT 字节时用作写入上限——超过它会被当场中断，
+     * 见 {@code LocalMediaStorage.stage}。客户端谎报一个偏小的数字只会让自己的直传失败，
+     * 不构成安全问题。
+     */
     @Positive(message = "文件大小必须是正数")
     private long fileSize;
 

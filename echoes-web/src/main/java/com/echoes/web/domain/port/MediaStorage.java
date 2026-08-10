@@ -1,11 +1,9 @@
 package com.echoes.web.domain.port;
 
 import com.echoes.web.domain.model.media.ObjectPurpose;
-import com.echoes.web.domain.model.media.StagedContent;
 import com.echoes.web.domain.model.media.StoredObject;
 import com.echoes.web.domain.model.media.UploadTarget;
 
-import org.springframework.core.io.InputStreamSource;
 import org.springframework.core.io.Resource;
 
 import java.util.Optional;
@@ -19,10 +17,8 @@ import java.util.Optional;
  * <p><b>存储键由实现自己决定并返回，调用方不参与拼装。</b>路径怎么分目录、怎么内容寻址，
  * 全是存储实现的内部事务；应用层只负责把返回的键存进 {@code MediaItem}，之后凭它取内容。
  *
- * <p>本接口目前承载两条路径：
- * <ul>
- *   <li><b>URL 直传路径</b>（{@link #issueUpload} 等）：字节不穿过本服务，客户端拿签名 URL 直连存储；</li>
- * </ul>
+ * <p>本接口只承载一条路径——<b>URL 直传路径</b>（{@link #issueUpload} 等）：字节不穿过本服务，
+ * 客户端拿签名 URL 直连存储。
  */
 public interface MediaStorage {
 
@@ -72,14 +68,6 @@ public interface MediaStorage {
      */
     StoredObject requireUploaded(String objectKey, String expectedHash);
 
-    // ===== 老的 multipart 路径 =====
-
-
-
-
-
     /** 按存储键读取内容。不存在时抛 {@code StorageErrorCode.CONTENT_MISSING}。 */
     Resource load(String storageKey);
-
-    boolean exists(String storageKey);
 }

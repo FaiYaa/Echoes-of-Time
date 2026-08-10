@@ -49,6 +49,7 @@ class MediaUploadTicketRepositoryImpl implements MediaUploadTicketRepository {
     private void mergeInto(MediaUploadTicket target, MediaUploadTicket source) {
         target.setOwnerId(source.getOwnerId());
         target.setContentHash(source.getContentHash());
+        target.setFileSize(source.getFileSize());
         target.setPurpose(source.getPurpose());
         target.setStatus(source.getStatus());
         target.setExpiresAt(source.getExpiresAt());

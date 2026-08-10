@@ -18,10 +18,14 @@ public class UploadTicketResponse {
     /** 仅 {@link #alreadyExists} 为 true 时非 null，是已有的那一条媒体项。 */
     private MediaItemView item;
 
-    /** 原文件的对象键，提交入库时要回传。 */
-    private String objectKey;
-
-    /** 仅 {@link #alreadyExists} 为 false 时非 null，原文件的直传目标。 */
+    /**
+     * 仅 {@link #alreadyExists} 为 false 时非 null，原文件的直传目标。
+     *
+     * <p>对象键在 {@link UploadTarget#getObjectKey()} 里，提交入库时回传那一个——本类<b>刻意没有</b>
+     * 顶层 {@code objectKey} 字段。以前有过一个，去重命中分支（{@link #alreadyExists} 为
+     * true）会把它填成内部存储键 {@code MediaItem.storageKey}，而那个字段本不该离开服务端；
+     * 且非去重分支里它与这里的值完全重复。
+     */
     private UploadTarget upload;
 
     /** 仅请求 needPoster 且未命中去重时非 null，封面帧的直传目标。 */
