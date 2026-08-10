@@ -217,8 +217,7 @@ public class LocalMediaStorage implements MediaStorage, ObjectGateway {
 
     // ===== 老的 multipart 路径（Task 9 会删除）=====
 
-    @Override
-    public StagedContent stage(InputStreamSource content) {
+    private StagedContent stage(InputStreamSource content) {
         String stagingKey = STAGING_PREFIX + "/" + UUID.randomUUID();
         Path target = resolve(stagingKey);
         MessageDigest digest = newDigest();
@@ -234,22 +233,8 @@ public class LocalMediaStorage implements MediaStorage, ObjectGateway {
         return new StagedContent(stagingKey, HexFormat.of().formatHex(digest.digest()), size);
     }
 
-    @Override
-    public String promoteOriginal(StagedContent staged, Long ownerId, String extension) {
-        String storageKey = StorageKeys.original(ownerId, staged.getSha256Hex(), extension);
-        Path source = resolve(staged.getStagingKey());
-        Path target = resolve(storageKey);
-        try {
-            Files.createDirectories(target.getParent());
-            Files.move(source, target, StandardCopyOption.REPLACE_EXISTING);
-        } catch (IOException ex) {
-            throw new BusinessException(StorageErrorCode.STORAGE_FAILURE, "保存文件失败", ex);
-        }
-        return storageKey;
-    }
 
-    @Override
-    public void discard(StagedContent staged) {
+    private void discard(StagedContent staged) {
         try {
             Files.deleteIfExists(resolve(staged.getStagingKey()));
         } catch (IOException ex) {
@@ -258,18 +243,6 @@ public class LocalMediaStorage implements MediaStorage, ObjectGateway {
         }
     }
 
-    @Override
-    public String storeThumbnail(Long ownerId, String contentHash, byte[] content) {
-        String thumbnailKey = StorageKeys.thumbnail(ownerId, contentHash);
-        Path target = resolve(thumbnailKey);
-        try {
-            Files.createDirectories(target.getParent());
-            Files.write(target, content);
-        } catch (IOException ex) {
-            throw new BusinessException(StorageErrorCode.STORAGE_FAILURE, "保存文件失败", ex);
-        }
-        return thumbnailKey;
-    }
 
     @Override
     public Resource load(String storageKey) {

@@ -123,21 +123,4 @@ class MediaMultiProviderIT extends MediaIntegrationTestSupport {
     }
 
     // ===== 内容端点同样按行分发 =====
-
-    /**
-     * {@code MediaContentService} 以前直接注入单个 {@code MediaStorage}，同样是"读全局"的隐患
-     * （而且加第二个实现时会因多候选 bean 直接启动失败）。这条把它也钉在按行分发上。
-     */
-    @Test
-    void 取原图时也应按行上的provider分发() throws Exception {
-        String body = uploadJpeg(MOM, "CONTENT.jpg", 104, 104, "2020-01-01T00:00:00Z");
-        long id = ((Number) JsonPath.read(body, "$.data.item.id")).longValue();
-
-        moveStorageProvider(MOM, UNREGISTERED_PROVIDER);
-
-        mockMvc.perform(get("/api/media/{id}/original", id)
-                        .header("Authorization", "Bearer " + tokenOf(MOM)))
-                .andExpect(status().isInternalServerError())
-                .andExpect(jsonPath("$.code").value("STORAGE_3006"));
-    }
 }

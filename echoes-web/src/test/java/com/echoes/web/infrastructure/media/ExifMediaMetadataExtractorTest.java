@@ -13,7 +13,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class ExifMediaMetadataExtractorTest {
 
     private final ExifMediaMetadataExtractor extractor =
-            new ExifMediaMetadataExtractor(new MediaProperties(512, 0.8f, ZoneId.of("Asia/Shanghai")));
+            new ExifMediaMetadataExtractor(new MediaProperties(ZoneId.of("Asia/Shanghai")));
 
     @Test
     void 应从JPEG中读出分辨率() {

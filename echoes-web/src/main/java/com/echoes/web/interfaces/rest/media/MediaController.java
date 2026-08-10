@@ -21,7 +21,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-/** 相册的 JSON 接口。二进制内容读取在 {@code MediaContentController}。 */
+/** 相册的 JSON 接口。二进制内容由客户端凭下发的签名 URL 直接向 {@code /media/o/**} 取。 */
 @RestController
 @RequestMapping("/api/media")
 @RequiredArgsConstructor

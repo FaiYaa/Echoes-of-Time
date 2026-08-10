@@ -110,7 +110,7 @@ CREATE DATABASE echoes_of_time_test;  -- 集成测试（会被反复清空，务
 
 响应体全局配置了 `default-property-inclusion: non_null`，**值为 null 的字段整个不出现**，客户端解析时要容忍字段缺失。
 
-> 例外：`/api/media/{id}/thumbnail` 与 `/api/media/{id}/original` 直接返回二进制流，不包 `ApiResponse`（它们要支持 Range 与浏览器缓存）。这两个接口失败时仍返回统一 JSON。
+> 例外：`GET /media/o/**` 直接返回二进制流，不包 `ApiResponse`（它要支持 Range 与浏览器缓存）。该接口失败时仍返回统一 JSON。
 
 已有接口：
 
@@ -121,24 +121,98 @@ CREATE DATABASE echoes_of_time_test;  -- 集成测试（会被反复清空，务
 | GET | `/api/users/me` | 登录 | 当前登录用户信息 |
 | POST | `/api/users` | ADMIN | 创建家庭成员账号（系统无公开注册） |
 | GET | `/api/users` | ADMIN | 账号列表 |
-| POST | `/api/media` | 登录 | 上传照片/视频（multipart）。原图原样保存，按内容哈希幂等去重 |
+| POST | `/api/media/uploads` | 登录 | **申请上传**：换一个可直接 PUT 的签名 URL；已备份过的内容直接告知无需上传 |
+| POST | `/api/media` | 登录 | **提交入库**（JSON）：字节传完后登记这一项，按内容哈希幂等去重 |
 | POST | `/api/media/sync/check` | 登录 | 提交一批 SHA-256，返回其中还没备份的 |
-| GET | `/api/media` | 登录 | 网格列表，拍摄时间倒序，游标分页 |
-| GET | `/api/media/{id}/thumbnail` | 登录 | 缩略图 JPEG，支持 ETag / 304 |
-| GET | `/api/media/{id}/original` | 登录 | 原文件，支持 Range（视频拖拽播放） |
+| GET | `/api/media` | 登录 | 网格列表，拍摄时间倒序，游标分页；每项带 `originalUrl` / `thumbnailUrl` |
+| PUT | `/media/o/{objectKey}` | **签名** | 直传字节。鉴权靠 URL 上的 `expires`+`sig`，不走 JWT |
+| GET | `/media/o/{objectKey}` | **签名** | 取内容，支持 Range 与 ETag；带 `?process=resize,512` 取按需派生图 |
 | GET | `/actuator/health` | 公开 | 健康检查 |
 
 ### 客户端同步流程
 
+**字节不经过后端**：后端只下发 URL，客户端拿 URL 直接读写存储。客户端不需要知道字节到底存在哪。
+
 1. `POST /api/auth/login` 拿 token（有效期 30 天，一次登录长期有效）。
 2. 扫描本机相册，对每一项算 SHA-256，分批（每批 ≤ 500）调 `POST /api/media/sync/check`。
-3. 对返回的 `missing` 逐项调 `POST /api/media` 上传。字段：
-   - `file`（必填）：原文件，**不要在客户端做任何压缩或转码**。
-   - `poster`（可选）：封面帧 JPEG。**视频必须提供**，iPhone 的 HEIC **强烈建议提供**——服务端的 Java 解不开这两类文件，没有 poster 就不会有缩略图（`thumbnailReady` 为 false，客户端显示占位图）。
-   - `capturedAt`（可选但强烈建议）：ISO-8601 绝对时刻，取自 `PHAsset.creationDate` / `MediaStore.DATE_TAKEN`。不传的话老照片可能排到"今天"。
-   - `contentHash`（可选）：客户端算的 SHA-256。传了服务端会核对，能挡住弱网传坏的文件。
-4. 中断了、断网了、重装了都不用特殊处理——**下次打开重新走 2、3 步即可**。上传是幂等的，重传同一份内容不会产生第二条记录（响应里 `deduplicated=true`）。
-5. 浏览：`GET /api/media?size=60` 拿第一页，把响应里的 `nextCursor` 原样回传取下一页。`hasMore` 为 false（或 `nextCursor` 字段不出现）即到底。游标对客户端是不透明字符串，不要解析或自行构造。
+3. 对返回的 `missing` 逐项走**三步上传**：
+
+   **① 申请** `POST /api/media/uploads`
+   ```jsonc
+   { "contentHash": "<SHA-256>", "filename": "IMG_0001.jpg", "fileSize": 25020,
+     "needPoster": false }   // 视频与 HEIC 传 true
+   ```
+   返回 `alreadyExists=true` 时**直接跳到下一项**，连传都不用传。
+   否则拿到 `upload: { url, method, headers, expiresAt }`（`needPoster` 时还有 `posterUpload`）。
+
+   **② 直传** 按 `upload.method`（`PUT`）请求 `upload.url`，带上 `upload.headers` 里的头，body 是**原文件裸字节**。
+   **不要用 multipart**——对象端点只收裸字节，multipart 请求会被直接拒绝。
+   **不要在客户端做任何压缩或转码**，原图保真是硬约束。
+
+   **③ 提交** `POST /api/media`
+   ```jsonc
+   { "objectKey": "<①返回的>", "contentHash": "<SHA-256>", "filename": "IMG_0001.jpg",
+     "capturedAt": "2019-05-01T08:30:00Z",      // 可选但强烈建议
+     "posterObjectKey": "<②传了封面帧才有>" }
+   ```
+   `capturedAt` 取自 `PHAsset.creationDate` / `MediaStore.DATE_TAKEN`，不传的话老照片可能排到"今天"。
+
+   **封面帧（`needPoster`）**：视频与 iPhone 的 HEIC **必须提供**——服务端的 Java 解不开这两类文件的原文件，
+   没有封面帧就不会有缩略图（响应里 `thumbnailUrl` 字段整个不出现，客户端显示占位图）。
+
+4. 中断了、断网了、重装了都不用特殊处理——**下次打开重新走 2、3 步即可**。
+   整条流程是幂等的：重复申请不会产生第二条票据，重复提交同一份内容返回 `deduplicated=true`。
+5. 浏览：`GET /api/media?size=60` 拿第一页，把响应里的 `nextCursor` 原样回传取下一页。
+   `hasMore` 为 false（或 `nextCursor` 字段不出现）即到底。游标对客户端是不透明字符串，不要解析或自行构造。
+   每项的 `originalUrl` 与 `thumbnailUrl` **可直接用于 `<img>`/`<video>`**，无需附加任何请求头。
+   `thumbnailUrl` 可能整个不出现（无封面帧的视频），客户端要容忍缺失。
+
+## 切换存储（本地 ↔ 对象存储 + CDN）
+
+**一个开关**：`echoes.storage.provider`，改完重启即全面生效。
+
+```yaml
+echoes:
+  storage:
+    provider: local   # local = 本地文件系统；oss = 对象存储 + CDN
+```
+
+- **接口格式两种模式完全一致**。客户端只认 URL，不认识 provider 这个概念，切换时一行都不用改。
+- **切换后老照片照常显示**：`media_item.storage_provider` 逐行记录了每个对象当初写进了哪个存储，
+  读取按行分发，不看全局配置。切换只影响「新上传写哪里」。这一列由后端自动写入，运维不用管。
+- 想彻底下线某个存储，需要先把存量对象搬过去并改写该列。查还剩多少行在老存储：
+  ```sql
+  SELECT storage_provider, count(*) FROM media_item GROUP BY storage_provider;
+  ```
+- 只想换个域名（例如在本服务前挂 CDN）而不换存储：改 `echoes.storage.local.public-base-url` 即可，
+  下发的 URL 会全部换成新域名，**JSON 结构一个字段都不变**。
+
+### 将来接对象存储要动哪些文件
+
+1. 新增 `infrastructure/storage/OssMediaStorage implements MediaStorage`
+   —— **不要实现 `ObjectGateway`**。那个端口是给「字节由本服务自己托管」的实现用的；
+   OSS 自己收发字节，`ObjectGateway` bean 不存在时 `/media/o/**` 的控制器会自动不注册。
+2. 新增 `StorageProperties.Oss` 配置段（endpoint / bucket / ak / sk / cdn 域名）。
+3. 把 `echoes.storage.provider` 改成 `oss`。
+
+**其余一律不动**——业务代码、接口契约、客户端全都不用改。
+⚠️ 一处不能省：OSS 实现的 `requireUploaded` 必须用 OSS 返回的 ETag/校验和核对内容哈希。
+「传坏的文件被记成已备份」会让用户删掉手机原件后真丢数据。
+
+## 安全说明
+
+- `/media/o/**` 在 `SecurityConstants.PUBLIC_PATHS` 里，Spring Security 完全放行，
+  **URL 上的签名是唯一的鉴权**。签名覆盖 `{method}
+{objectKey}
+{transform}
+{expires}` 四要素，
+  改任何一个都会失效；`objectKey` 里含 `ownerId`，而签名只由后端在确认归属后签发——
+  这是无 JWT 场景下用户隔离的落点。
+- **两道防「未认证把磁盘写满」的闸，都不能删**：
+  `ObjectEndpointMultipartRejectionFilter`（在参数绑定之前拒掉 `/media/o/**` 上的 multipart 请求）
+  与 `spring.servlet.multipart.resolve-lazily: true`。二者堵的是同一漏洞的两条不同路径，
+  曾实测未认证请求可让服务端落盘 31MB 后才返回 403。
+- `echoes.storage.local.signing-secret` **至少 32 字节**，不足会启动即失败。生产务必用环境变量注入。
 
 ## 写新业务时的约定
 
@@ -165,7 +239,10 @@ CREATE DATABASE echoes_of_time_test;  -- 集成测试（会被反复清空，务
 | `SPRING_PROFILES_ACTIVE` | 设为 `prod` |
 | `ECHOES_DB_URL` / `ECHOES_DB_USERNAME` / `ECHOES_DB_PASSWORD` | 数据库连接 |
 | `ECHOES_JWT_SECRET` | JWT 签名密钥，**至少 32 字节随机串** |
+| `ECHOES_STORAGE_PROVIDER` | 存储模式开关：`local` / `oss`。见「切换存储」一节 |
 | `ECHOES_STORAGE_ROOT` | 媒体文件存放根目录，必须指向容量充足且有备份的磁盘 |
+| `ECHOES_STORAGE_PUBLIC_BASE_URL` | 下发给客户端的 URL 前缀。挂 CDN 时改这里 |
+| `ECHOES_STORAGE_SIGNING_SECRET` | URL 签名密钥，**至少 32 字节随机串**。这是媒体字节的唯一鉴权 |
 | `ECHOES_ADMIN_PASSWORD` | 初始管理员密码（仅首次部署需要） |
 
 ## Spring Boot 4 注意事项

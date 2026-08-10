@@ -14,11 +14,7 @@ import java.time.ZoneId;
 @ConfigurationProperties(prefix = "echoes.media")
 public class MediaProperties {
 
-    /** 缩略图长边像素上限，等比缩放。只影响缩略图，原图永远原样保存。 */
-    private int thumbnailMaxEdge;
 
-    /** 缩略图 JPEG 质量，0-1。 */
-    private float thumbnailQuality;
 
     /** EXIF 的 DateTimeOriginal 不带时区，取不到偏移量时按这个时区解释。 */
     private ZoneId exifFallbackZone;

@@ -36,16 +36,13 @@ spring:
   jackson:
     default-property-inclusion: non_null
 
-  # 相册系统要传原图与视频，放开默认 1MB 的上传限制
   servlet:
     multipart:
-      max-file-size: 2GB
-      max-request-size: 2GB
       # ★ 必须是 true，不要改回默认值 ★
       #
       # DispatcherServlet.doDispatch 的第一步是 checkMultipart(request)，它**早于 getHandler()**。
       # 为 false 时容器会在任何 handler（因而也在任何鉴权、任何验签）跑起来之前，
-      # 把整个 multipart 请求体落到临时目录——上面 max-request-size 又放到了 2GB。
+      # 把整个 multipart 请求体落到临时目录（容器默认无大小上限）。
       #
       # /media/o/** 在 SecurityConstants.PUBLIC_PATHS 里，Spring Security 完全放行，
       # 于是「未登录、签名随便填」的请求也能让服务端先写 2GB 临时文件再回 403，
@@ -105,8 +102,5 @@ echoes:
       # 至少 32 字节；生产务必用环境变量注入
       signing-secret: ${ECHOES_STORAGE_SIGNING_SECRET:echoes-of-time-mock-url-signing-secret-change-me}
   media:
-    # 只影响缩略图；原图/原视频永远原样保存，不受这里影响
-    thumbnail-max-edge: 512
-    thumbnail-quality: 0.8
     # EXIF 的拍摄时间不带时区，取不到偏移量时按这个时区解释
     exif-fallback-zone: Asia/Shanghai

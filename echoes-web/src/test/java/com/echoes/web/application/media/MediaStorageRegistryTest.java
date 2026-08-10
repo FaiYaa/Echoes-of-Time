@@ -2,14 +2,12 @@ package com.echoes.web.application.media;
 
 import com.echoes.common.exception.BusinessException;
 import com.echoes.web.domain.model.media.ObjectPurpose;
-import com.echoes.web.domain.model.media.StagedContent;
 import com.echoes.web.domain.model.media.StoredObject;
 import com.echoes.web.domain.model.media.UploadTarget;
 import com.echoes.web.domain.port.MediaStorage;
 
 import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.Test;
-import org.springframework.core.io.InputStreamSource;
 import org.springframework.core.io.Resource;
 
 import java.util.List;
@@ -89,25 +87,9 @@ class MediaStorageRegistryTest {
             throw new UnsupportedOperationException();
         }
 
-        @Override
-        public StagedContent stage(InputStreamSource content) {
-            throw new UnsupportedOperationException();
-        }
 
-        @Override
-        public String promoteOriginal(StagedContent staged, Long ownerId, String extension) {
-            throw new UnsupportedOperationException();
-        }
 
-        @Override
-        public void discard(StagedContent staged) {
-            throw new UnsupportedOperationException();
-        }
 
-        @Override
-        public String storeThumbnail(Long ownerId, String contentHash, byte[] content) {
-            throw new UnsupportedOperationException();
-        }
 
         @Override
         public Resource load(String storageKey) {

@@ -94,4 +94,14 @@ class UrlSignerTest {
         assertThatThrownBy(() -> signer.verify(request(KEY, "GET", null, FUTURE, sig)))
                 .isInstanceOf(BusinessException.class);
     }
+
+    @Test
+    void 过短或为空的密钥应在构造期就拒绝() {
+        // 签名 URL 是媒体字节的唯一鉴权，短密钥等于门没锁——要在启动时就炸，而不是带病上线
+        assertThatThrownBy(() -> new UrlSigner("too-short"))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("signing-secret");
+        assertThatThrownBy(() -> new UrlSigner(null))
+                .isInstanceOf(IllegalStateException.class);
+    }
 }

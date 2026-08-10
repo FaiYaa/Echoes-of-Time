@@ -22,7 +22,6 @@ import java.util.Optional;
  * <p>本接口目前承载两条路径：
  * <ul>
  *   <li><b>URL 直传路径</b>（{@link #issueUpload} 等）：字节不穿过本服务，客户端拿签名 URL 直连存储；</li>
- *   <li><b>老的 multipart 路径</b>（{@link #stage} 等）：字节经由本服务落盘，Task 9 会删除。</li>
  * </ul>
  */
 public interface MediaStorage {
@@ -75,38 +74,9 @@ public interface MediaStorage {
 
     // ===== 老的 multipart 路径 =====
 
-    /**
-     * 把内容流式写入暂存区，同一遍算出 SHA-256。
-     *
-     * <p>内容只被读取一次，几 GB 的视频也不会进内存。
-     *
-     * @deprecated 老的 multipart 路径专用，Task 9 会删除
-     */
-    StagedContent stage(InputStreamSource content);
 
-    /**
-     * 把暂存内容转为某个用户的正式原文件。
-     *
-     * @param extension 小写扩展名，实现可用它保留文件类型信息
-     * @return 该内容的存储键，调用方需持久化它
-     * @deprecated 老的 multipart 路径专用，Task 9 会删除
-     */
-    String promoteOriginal(StagedContent staged, Long ownerId, String extension);
 
-    /**
-     * 丢弃暂存内容。去重命中、或流程中途失败时调用；不存在也不报错。
-     *
-     * @deprecated 老的 multipart 路径专用，Task 9 会删除
-     */
-    void discard(StagedContent staged);
 
-    /**
-     * 存放一张已在内存里的缩略图。
-     *
-     * @return 缩略图的存储键，调用方需持久化它
-     * @deprecated 老的 multipart 路径专用，Task 9 会删除
-     */
-    String storeThumbnail(Long ownerId, String contentHash, byte[] content);
 
     /** 按存储键读取内容。不存在时抛 {@code StorageErrorCode.CONTENT_MISSING}。 */
     Resource load(String storageKey);

@@ -8,6 +8,7 @@ import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.hamcrest.Matchers;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MvcResult;
@@ -420,5 +421,21 @@ class MediaObjectIT extends MediaIntegrationTestSupport {
 
     private static String replacePath(String url, String path) {
         return UriComponentsBuilder.fromUriString(url).replacePath(path).build().toUriString();
+    }
+
+    /**
+     * 这两条从被删除的 MediaContentIT 迁来——它测的是老的 JWT 流式端点，端点没了但这两个响应头的
+     * 语义仍然要守：inline 让 img/video 能直接渲染（attachment 会变成下载）；
+     * private 防止 CDN 或中间代理把别人的私人照片缓存下来。
+     */
+    @Test
+    void 取内容应以inline返回且缓存必须是private() throws Exception {
+        byte[] content = MediaTestFixtures.jpeg(300, 200);
+        String objectKey = uploadObject(MOM, content, "INLINE.jpg");
+
+        mockMvc.perform(get(URI.create(downloadUrl(objectKey))))
+                .andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.CONTENT_DISPOSITION, Matchers.startsWith("inline")))
+                .andExpect(header().string(HttpHeaders.CACHE_CONTROL, Matchers.containsString("private")));
     }
 }

@@ -27,8 +27,18 @@ class UrlSigner {
 
     private final byte[] secret;
 
+    /** HS256 要求密钥至少与摘要等长（32 字节），短密钥会显著削弱签名强度。 */
+    private static final int MIN_SECRET_BYTES = 32;
+
     UrlSigner(String secret) {
-        this.secret = secret.getBytes(StandardCharsets.UTF_8);
+        byte[] key = secret == null ? new byte[0] : secret.getBytes(StandardCharsets.UTF_8);
+        if (key.length < MIN_SECRET_BYTES) {
+            // 签名 URL 是媒体字节的唯一鉴权，密钥太短等于门没锁。宁可起不来也不要带病上线
+            throw new IllegalStateException(
+                    "echoes.storage.local.signing-secret 至少需要 " + MIN_SECRET_BYTES
+                            + " 字节，当前只有 " + key.length + " 字节");
+        }
+        this.secret = key;
     }
 
     String sign(String objectKey, String method, ImageTransform transform, Instant expiresAt) {
