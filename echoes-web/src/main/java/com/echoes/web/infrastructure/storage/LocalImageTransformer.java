@@ -42,7 +42,7 @@ class LocalImageTransformer {
                         .outputQuality(OUTPUT_QUALITY)
                         .toOutputStream(out);
             }
-            Files.move(temp, target, StandardCopyOption.REPLACE_EXISTING);
+            Files.move(temp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
             return true;
         } catch (Exception ex) {
             log.debug("生成派生图失败，调用方应回退到封面帧: {}", ex.toString());

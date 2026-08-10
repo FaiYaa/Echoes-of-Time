@@ -55,6 +55,16 @@ class MediaStorageRegistryTest {
                 .hasMessageContaining("local");
     }
 
+    @Test
+    void 两个实现声明了同一个provider名字时应在构造时就失败() {
+        // 静默覆盖会让其中一个实现悄悄失踪：读取按行分发全靠名字唯一，这里必须炸得比运行时早
+        MediaStorage duplicateLocal = new FakeStorage("local");
+
+        assertThatThrownBy(() -> new MediaStorageRegistry(List.of(local, duplicateLocal), "local"))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("local");
+    }
+
     /** 只认名字的假实现：注册表只关心 {@link MediaStorage#provider()}，其余方法不该被碰。 */
     @RequiredArgsConstructor
     private static final class FakeStorage implements MediaStorage {
@@ -87,17 +97,8 @@ class MediaStorageRegistryTest {
             throw new UnsupportedOperationException();
         }
 
-
-
-
-
         @Override
         public Resource load(String storageKey) {
-            throw new UnsupportedOperationException();
-        }
-
-        @Override
-        public boolean exists(String storageKey) {
             throw new UnsupportedOperationException();
         }
     }

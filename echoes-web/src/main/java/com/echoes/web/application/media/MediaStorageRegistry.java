@@ -31,7 +31,17 @@ public class MediaStorageRegistry {
     public MediaStorageRegistry(List<MediaStorage> storages,
                                 @Value("${echoes.storage.provider}") String currentProvider) {
         this.byProvider = new LinkedHashMap<>();
-        storages.forEach(storage -> this.byProvider.put(storage.provider(), storage));
+        storages.forEach(storage -> {
+            // 同名 provider 静默覆盖会让其中一个实现悄悄失踪：读取按行分发靠的就是名字唯一，
+            // 这里必须在启动时就炸，不能留到某一行悄悄读到了错的实现才被发现
+            MediaStorage previous = this.byProvider.put(storage.provider(), storage);
+            if (previous != null) {
+                throw new IllegalStateException(
+                        "provider '%s' 被 %s 与 %s 两个 MediaStorage 实现同时注册，provider 名字必须唯一"
+                                .formatted(storage.provider(), previous.getClass().getSimpleName(),
+                                        storage.getClass().getSimpleName()));
+            }
+        });
         this.currentProvider = currentProvider;
         if (!byProvider.containsKey(currentProvider)) {
             // 启动就失败，而不是等第一次上传才炸：配错存储属于必须立刻被发现的事故

@@ -48,8 +48,10 @@ import java.io.IOException;
  * 不存在正当的 multipart 请求。拒绝时用与其它非法请求相同的 {@code STORAGE_3003}，
  * 不给攻击者可区分的信号。
  *
- * <p>注意<b>只作用于 {@code /media/o/**}</b>：老的 {@code POST /api/media} 走 JWT，
- * 它的 multipart 是正当的，且它的鉴权发生在过滤器链里、早于任何 body 解析。
+ * <p>注意<b>只作用于 {@code /media/o/**}</b>：那是 {@link SecurityConstants#PUBLIC_PATHS} 里
+ * 唯一一个未认证请求就能命中处理器方法的路径，因此也是唯一需要在参数绑定前挡 multipart 的地方——
+ * 其余接口都在 Spring Security 的过滤器链后面，没带 JWT 的请求根本走不到 body 解析这一步。
+ * {@code POST /api/media} 现在是 JSON 接口，全工程已经没有正当的 multipart 请求了。
  */
 @Slf4j
 @Component

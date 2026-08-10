@@ -40,6 +40,14 @@ class MediaMultiProviderIT extends MediaIntegrationTestSupport {
                 .orElseThrow();
     }
 
+    private MediaItem rowOf(String username, String filename) {
+        return mediaItemRepository.findAll().stream()
+                .filter(item -> item.getOwnerId().equals(ownerId(username)))
+                .filter(item -> item.getOriginalFilename().equals(filename))
+                .findFirst()
+                .orElseThrow();
+    }
+
     /** 把某一行的原文件 provider 改成未注册的名字，模拟「这一行的字节在另一个存储上」。 */
     private void moveStorageProvider(String username, String provider) {
         MediaItem item = rowOf(username);
@@ -81,6 +89,38 @@ class MediaMultiProviderIT extends MediaIntegrationTestSupport {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.items[0].originalFilename").value("FINE.jpg"))
                 .andExpect(jsonPath("$.data.items[0].originalUrl").isNotEmpty());
+    }
+
+    /**
+     * <b>这条钉住的是一个刻意的产品决定，不是尚待优化的粗糙实现。</b>
+     *
+     * <p>同一个用户有两项：一项 provider 正常，一项被挪去了未注册的 provider。断言不是
+     * 「响应只剩一项」（那是把损坏的一项悄悄跳过的部分降级），而是<b>整个请求 500</b>，
+     * 连那个 provider 完全正常、本来能正常签出 URL 的正常项也拿不到——
+     * {@code MediaItemViewAssembler.toView} 的 javadoc 说得很直白：宁可整页报错，
+     * 也不能给客户端下发一个由别的存储签出、必然 404 的 URL。
+     *
+     * <p>半年后有人可能会觉得"一项坏了不该连累其它项"，把 {@code toViews} 里的
+     * {@code stream().map()} 改成吞掉单项异常、跳过那一项——构建照样全绿，因为在改动之前
+     * 压根没有用例守着"整页失败"这个行为。这条测试就是防这个"顺手优化"的。
+     * 如果哪天这条产品决定真的变了，请连同这里的 javadoc 一起改，不要让测试和意图脱节。
+     */
+    @Test
+    void 同一用户的一项provider损坏应让整页失败而不是跳过那一项返回其余项() throws Exception {
+        uploadJpeg(MOM, "GOOD.jpg", 104, 104, "2020-01-01T00:00:00Z");
+        uploadJpeg(MOM, "BAD.jpg", 105, 105, "2021-01-01T00:00:00Z");
+
+        MediaItem bad = rowOf(MOM, "BAD.jpg");
+        bad.setStorageProvider(UNREGISTERED_PROVIDER);
+        mediaItemRepository.save(bad);
+
+        String body = mockMvc.perform(get("/api/media").header("Authorization", "Bearer " + tokenOf(MOM)))
+                .andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.code").value("STORAGE_3006"))
+                .andReturn().getResponse().getContentAsString();
+
+        // 不是部分降级：响应里既没有 items 数组，正常的那一项自然也不在其中
+        assertThat(body).doesNotContain("GOOD.jpg");
     }
 
     /** 改回来就恢复正常：坏的是那一行的数据，不是进程状态。 */

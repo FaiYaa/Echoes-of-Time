@@ -14,8 +14,6 @@ import java.time.ZoneId;
 @ConfigurationProperties(prefix = "echoes.media")
 public class MediaProperties {
 
-
-
     /** EXIF 的 DateTimeOriginal 不带时区，取不到偏移量时按这个时区解释。 */
     private ZoneId exifFallbackZone;
 }

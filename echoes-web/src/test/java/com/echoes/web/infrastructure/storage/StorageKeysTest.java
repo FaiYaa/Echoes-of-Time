@@ -18,12 +18,6 @@ class StorageKeysTest {
     }
 
     @Test
-    void 缩略图键固定为jpg且与原文件分开存放() {
-        assertThat(StorageKeys.thumbnail(12L, HASH))
-                .isEqualTo("thumbnails/12/6b/ba/" + HASH + ".jpg");
-    }
-
-    @Test
     void 同一份内容对不同用户应落在各自的目录下() {
         assertThat(StorageKeys.original(1L, HASH, "jpg"))
                 .isNotEqualTo(StorageKeys.original(2L, HASH, "jpg"));
@@ -53,7 +47,6 @@ class StorageKeysTest {
     void 只有原文件键才是自身内容寻址的() {
         assertThat(StorageKeys.isSelfAddressed(StorageKeys.original(12L, HASH, "jpg"))).isTrue();
         assertThat(StorageKeys.isSelfAddressed(StorageKeys.poster(12L, HASH))).isFalse();
-        assertThat(StorageKeys.isSelfAddressed(StorageKeys.thumbnail(12L, HASH))).isFalse();
         assertThat(StorageKeys.isSelfAddressed(null)).isFalse();
         // 前缀必须整段匹配，不能被 originalsomething/ 这种蒙混过去
         assertThat(StorageKeys.isSelfAddressed("originalsomething/12/ab/cd/x.jpg")).isFalse();

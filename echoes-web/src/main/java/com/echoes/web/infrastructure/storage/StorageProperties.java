@@ -27,6 +27,12 @@ public class StorageProperties {
      *
      * <p>存量对象仍按各自行上的 {@code media_item.storage_provider} 读取，
      * 所以翻开关之后老照片照常显示，不需要先搬数据。
+     *
+     * <p><b>这个字段本身生产代码里没人读</b>——真正生效的开关是
+     * {@code MediaStorageRegistry} 构造器上那个直接 {@code @Value("${echoes.storage.provider}")}
+     * 注入的字符串（应用层不能依赖住在 infrastructure 的本类，见 ArchUnit 分层门禁）。这个字段
+     * 只是留给 {@code @ConfigurationProperties} 校验配置结构、以及给人读代码时当文档用，
+     * 配置项改名时两边必须一起同步，不会有编译器帮你检查。
      */
     private String provider;
 

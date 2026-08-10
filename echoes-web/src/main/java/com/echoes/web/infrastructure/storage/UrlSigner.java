@@ -58,7 +58,7 @@ class UrlSigner {
         if (!MessageDigest.isEqual(expected, decode(request.getSignature()))) {
             throw new BusinessException(StorageErrorCode.SIGNATURE_INVALID);
         }
-        // 先验签名再验过期：否则错误码能区分「签名对但过期」与「签名错」
+        // 先验签名再验过期：这样错误码才能区分「签名对但过期」与「签名错」
         if (Instant.now().getEpochSecond() > request.getExpiresAtEpochSecond()) {
             throw new BusinessException(StorageErrorCode.SIGNATURE_EXPIRED);
         }

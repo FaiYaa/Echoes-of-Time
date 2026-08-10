@@ -18,7 +18,6 @@ final class StorageKeys {
     static final String THUMBNAIL_EXTENSION = "jpg";
 
     private static final String ORIGINAL_PREFIX = "originals";
-    private static final String THUMBNAIL_PREFIX = "thumbnails";
     private static final String POSTER_PREFIX = "posters";
     private static final String DERIVED_PREFIX = "derived";
     private static final int FANOUT_LENGTH = 4;
@@ -29,11 +28,6 @@ final class StorageKeys {
     /** 原文件的存储键。 */
     static String original(Long ownerId, String contentHash, String extension) {
         return build(ORIGINAL_PREFIX, ownerId, contentHash, extension);
-    }
-
-    /** 缩略图的存储键，与原文件分树存放，方便将来单独迁移或重建。 */
-    static String thumbnail(Long ownerId, String contentHash) {
-        return build(THUMBNAIL_PREFIX, ownerId, contentHash, THUMBNAIL_EXTENSION);
     }
 
     /**
