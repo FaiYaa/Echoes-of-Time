@@ -50,6 +50,7 @@
 
     <dependencyManagement>
         <dependencies>
+
             <!-- 让 echoes-web 引用 echoes-common 时不必写版本号 -->
             <dependency>
                 <groupId>com.echoes</groupId>
