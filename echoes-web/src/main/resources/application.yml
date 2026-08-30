@@ -2,8 +2,7 @@ spring:
   application:
     name: echoes-of-time
 
-  profiles:
-    active: ${SPRING_PROFILES_ACTIVE:dev}
+
 
   datasource:
     # 默认值对应本机 WSL 里的 PostgreSQL 容器；生产环境由 application-prod.yml 用必填环境变量覆盖
@@ -98,7 +97,7 @@ echoes:
     local:
       root: ${ECHOES_STORAGE_ROOT:./data/media}
       # 下发 URL 的前缀。将来在本服务前面挂 CDN，只改这里
-      public-base-url: ${ECHOES_STORAGE_PUBLIC_BASE_URL:http://localhost:8080}
+      public-base-url: ${ECHOES_STORAGE_PUBLIC_BASE_URL:http://10.0.2.2:8080}
       # 至少 32 字节；生产务必用环境变量注入
       signing-secret: ${ECHOES_STORAGE_SIGNING_SECRET:echoes-of-time-mock-url-signing-secret-change-me}
   media:

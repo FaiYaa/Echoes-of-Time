@@ -1,6 +1,7 @@
 package com.echoes.web.infrastructure.persistence;
 
 import com.echoes.web.domain.model.media.MediaItem;
+import com.echoes.web.domain.model.media.MediaKind;
 import com.echoes.web.domain.repository.MediaItemRepository;
 
 import lombok.RequiredArgsConstructor;
@@ -51,13 +52,23 @@ class MediaItemRepositoryImpl implements MediaItemRepository {
     }
 
     @Override
-    public List<MediaItem> findFirstPage(Long ownerId, int limit) {
-        return jpaRepository.findFirstPage(ownerId, Limit.of(limit));
+    public List<MediaItem> findFirstPage(Long ownerId, MediaKind kind, int limit) {
+        return jpaRepository.findFirstPage(ownerId, kind, Limit.of(limit));
     }
 
     @Override
-    public List<MediaItem> findAfterCursor(Long ownerId, Instant capturedAt, Long id, int limit) {
-        return jpaRepository.findAfterCursor(ownerId, capturedAt, id, Limit.of(limit));
+    public List<MediaItem> findAfterCursor(Long ownerId, MediaKind kind, Instant capturedAt, Long id, int limit) {
+        return jpaRepository.findAfterCursor(ownerId, kind, capturedAt, id, Limit.of(limit));
+    }
+
+    @Override
+    public long countByOwnerId(Long ownerId) {
+        return jpaRepository.countByOwnerId(ownerId);
+    }
+
+    @Override
+    public long countByOwnerIdAndKind(Long ownerId, MediaKind kind) {
+        return jpaRepository.countByOwnerIdAndKind(ownerId, kind);
     }
 
     @Override

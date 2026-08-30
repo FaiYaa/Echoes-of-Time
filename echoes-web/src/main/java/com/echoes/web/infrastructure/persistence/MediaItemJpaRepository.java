@@ -1,6 +1,7 @@
 package com.echoes.web.infrastructure.persistence;
 
 import com.echoes.web.domain.model.media.MediaItem;
+import com.echoes.web.domain.model.media.MediaKind;
 
 import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -32,19 +33,28 @@ interface MediaItemJpaRepository extends JpaRepository<MediaItem, Long> {
     @Query("""
             select m from MediaItem m
             where m.ownerId = :ownerId
+              and (:kind is null or m.kind = :kind)
             order by m.capturedAt desc, m.id desc
             """)
-    List<MediaItem> findFirstPage(@Param("ownerId") Long ownerId, Limit limit);
+    List<MediaItem> findFirstPage(@Param("ownerId") Long ownerId,
+                                  @Param("kind") MediaKind kind,
+                                  Limit limit);
 
     @Query("""
             select m from MediaItem m
             where m.ownerId = :ownerId
+              and (:kind is null or m.kind = :kind)
               and (m.capturedAt < :capturedAt
                    or (m.capturedAt = :capturedAt and m.id < :id))
             order by m.capturedAt desc, m.id desc
             """)
     List<MediaItem> findAfterCursor(@Param("ownerId") Long ownerId,
+                                    @Param("kind") MediaKind kind,
                                     @Param("capturedAt") Instant capturedAt,
                                     @Param("id") Long id,
                                     Limit limit);
+
+    long countByOwnerId(Long ownerId);
+
+    long countByOwnerIdAndKind(Long ownerId, MediaKind kind);
 }

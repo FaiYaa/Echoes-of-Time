@@ -2,9 +2,11 @@ package com.echoes.web.application.media;
 
 import com.echoes.common.constants.ApiConstants;
 import com.echoes.web.application.media.dto.MediaPage;
+import com.echoes.web.application.media.dto.MediaStats;
 import com.echoes.web.application.media.dto.SyncCheckResponse;
 import com.echoes.web.domain.model.media.MediaCursor;
 import com.echoes.web.domain.model.media.MediaItem;
+import com.echoes.web.domain.model.media.MediaKind;
 import com.echoes.web.domain.repository.MediaItemRepository;
 
 import lombok.RequiredArgsConstructor;
@@ -31,16 +33,16 @@ public class MediaQueryService {
      * 不需要额外的 count 查询——而 count 在几十万行上恰恰是最慢的那个。
      */
     @Transactional(readOnly = true)
-    public MediaPage list(Long ownerId, String cursor, Integer size) {
+    public MediaPage list(Long ownerId, String cursor, Integer size, MediaKind kind) {
         int pageSize = normalizeSize(size);
         int limit = pageSize + 1;
 
         List<MediaItem> rows;
         if (StringUtils.hasText(cursor)) {
             MediaCursor anchor = MediaCursor.decode(cursor);
-            rows = mediaItemRepository.findAfterCursor(ownerId, anchor.getCapturedAt(), anchor.getId(), limit);
+            rows = mediaItemRepository.findAfterCursor(ownerId, kind, anchor.getCapturedAt(), anchor.getId(), limit);
         } else {
-            rows = mediaItemRepository.findFirstPage(ownerId, limit);
+            rows = mediaItemRepository.findFirstPage(ownerId, kind, limit);
         }
 
         boolean hasMore = rows.size() > pageSize;
@@ -50,6 +52,15 @@ public class MediaQueryService {
                 : null;
 
         return new MediaPage(mediaItemViewAssembler.toViews(page), nextCursor, hasMore);
+    }
+
+    /** 相册规模。三个数字一次查完，客户端不必发三次请求。 */
+    @Transactional(readOnly = true)
+    public MediaStats stats(Long ownerId) {
+        return new MediaStats(
+                mediaItemRepository.countByOwnerId(ownerId),
+                mediaItemRepository.countByOwnerIdAndKind(ownerId, MediaKind.IMAGE),
+                mediaItemRepository.countByOwnerIdAndKind(ownerId, MediaKind.VIDEO));
     }
 
     /** 越界的每页条数静默收敛到合理值——翻页参数越界不是用户能理解的错误，没必要打断浏览。 */

@@ -1,6 +1,7 @@
 package com.echoes.web.domain.repository;
 
 import com.echoes.web.domain.model.media.MediaItem;
+import com.echoes.web.domain.model.media.MediaKind;
 
 import java.time.Instant;
 import java.util.Collection;
@@ -33,16 +34,22 @@ public interface MediaItemRepository {
     /** 批量去重检查：从给定哈希里挑出这个用户已经有的。 */
     Set<String> findExistingHashes(Long ownerId, Collection<String> hashes);
 
-    /** 网格第一页，按拍摄时间倒序、id 倒序。 */
-    List<MediaItem> findFirstPage(Long ownerId, int limit);
+    /** 网格第一页，按拍摄时间倒序、id 倒序。{@code kind} 为 null 表示不筛选。 */
+    List<MediaItem> findFirstPage(Long ownerId, MediaKind kind, int limit);
 
     /**
-     * 网格后续页：取排在锚点 {@code (capturedAt, id)} 之后的项。
+     * 网格后续页：取排在锚点 {@code (capturedAt, id)} 之后的项。{@code kind} 为 null 表示不筛选。
      *
      * <p>keyset 分页而非 offset 分页——后台补传会把老照片插进列表中间，
      * offset 分页在这种情况下会重复和漏项。
      */
-    List<MediaItem> findAfterCursor(Long ownerId, Instant capturedAt, Long id, int limit);
+    List<MediaItem> findAfterCursor(Long ownerId, MediaKind kind, Instant capturedAt, Long id, int limit);
+
+    /** 这个用户一共备份了多少项。 */
+    long countByOwnerId(Long ownerId);
+
+    /** 这个用户某一类别备份了多少项。 */
+    long countByOwnerIdAndKind(Long ownerId, MediaKind kind);
 
     /** 全部媒体项，仅测试与运维用。 */
     List<MediaItem> findAll();

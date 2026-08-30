@@ -121,10 +121,12 @@ CREATE DATABASE echoes_of_time_test;  -- 集成测试（会被反复清空，务
 | GET | `/api/users/me` | 登录 | 当前登录用户信息 |
 | POST | `/api/users` | ADMIN | 创建家庭成员账号（系统无公开注册） |
 | GET | `/api/users` | ADMIN | 账号列表 |
+| PATCH | `/api/users/me/password` | 登录 | 修改自己的密码，需带原密码。失败码 `USER_2003`（原密码不正确，401）/ `USER_2004`（新旧密码相同，400）。**不做 token 失效**：无状态 JWT 下做单点失效要引入黑名单表，超出本版范围——改完当前设备与其他设备的旧 token 都仍然有效 |
 | POST | `/api/media/uploads` | 登录 | **申请上传**：换一个可直接 PUT 的签名 URL；已备份过的内容直接告知无需上传 |
 | POST | `/api/media` | 登录 | **提交入库**（JSON）：字节传完后登记这一项，按内容哈希幂等去重 |
 | POST | `/api/media/sync/check` | 登录 | 提交一批 SHA-256，返回其中还没备份的 |
-| GET | `/api/media` | 登录 | 网格列表，拍摄时间倒序，游标分页；每项带 `originalUrl` / `thumbnailUrl` |
+| GET | `/api/media` | 登录 | 网格列表，拍摄时间倒序，游标分页；每项带 `originalUrl` / `thumbnailUrl`。可选 `kind=IMAGE\|VIDEO` 按类别筛选，不传即全部；取值非法返回 400 |
+| GET | `/api/media/stats` | 登录 | 相册规模：`{total, imageCount, videoCount}`。相册列表页的条目数量与「我的」的已备份数量共用它 |
 | PUT | `/media/o/{objectKey}` | **签名** | 直传字节。鉴权靠 URL 上的 `expires`+`sig`，不走 JWT |
 | GET | `/media/o/{objectKey}` | **签名** | 取内容，支持 Range 与 ETag；带 `?process=resize,512` 取按需派生图 |
 | GET | `/actuator/health` | 公开 | 健康检查 |

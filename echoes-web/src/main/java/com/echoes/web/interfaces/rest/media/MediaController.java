@@ -5,11 +5,13 @@ import com.echoes.web.application.media.MediaQueryService;
 import com.echoes.web.application.media.MediaUploadService;
 import com.echoes.web.application.media.dto.MediaCommitRequest;
 import com.echoes.web.application.media.dto.MediaPage;
+import com.echoes.web.application.media.dto.MediaStats;
 import com.echoes.web.application.media.dto.MediaUploadResult;
 import com.echoes.web.application.media.dto.SyncCheckRequest;
 import com.echoes.web.application.media.dto.SyncCheckResponse;
 import com.echoes.web.application.media.dto.UploadTicketRequest;
 import com.echoes.web.application.media.dto.UploadTicketResponse;
+import com.echoes.web.domain.model.media.MediaKind;
 import com.echoes.web.interfaces.rest.support.CurrentUserId;
 
 import jakarta.validation.Valid;
@@ -69,11 +71,19 @@ public class MediaController {
      *
      * @param cursor 上一页返回的 nextCursor，原样回传即可；首页不传
      * @param size   每页条数，不传或越界会被收敛到 [1, 100]，默认 20
+     * @param kind   可选的类别筛选，IMAGE / VIDEO；不传即全部。取值非法由框架转成 400
      */
     @GetMapping
     public ApiResponse<MediaPage> list(@CurrentUserId Long ownerId,
                                        @RequestParam(required = false) String cursor,
-                                       @RequestParam(required = false) Integer size) {
-        return ApiResponse.ok(mediaQueryService.list(ownerId, cursor, size));
+                                       @RequestParam(required = false) Integer size,
+                                       @RequestParam(required = false) MediaKind kind) {
+        return ApiResponse.ok(mediaQueryService.list(ownerId, cursor, size, kind));
+    }
+
+    /** 相册规模：总数、图片数、视频数。相册列表页与个人信息页共用。 */
+    @GetMapping("/stats")
+    public ApiResponse<MediaStats> stats(@CurrentUserId Long ownerId) {
+        return ApiResponse.ok(mediaQueryService.stats(ownerId));
     }
 }

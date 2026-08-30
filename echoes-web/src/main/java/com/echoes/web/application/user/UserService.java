@@ -1,6 +1,7 @@
 package com.echoes.web.application.user;
 
 import com.echoes.common.exception.BusinessException;
+import com.echoes.web.application.user.dto.ChangePasswordRequest;
 import com.echoes.web.application.user.dto.CreateUserRequest;
 import com.echoes.web.application.user.dto.UserProfile;
 import com.echoes.web.domain.error.UserErrorCode;
@@ -60,5 +61,29 @@ public class UserService {
 
         log.info("已创建家庭成员账号 [{}]", saved.getUsername());
         return UserProfile.from(saved);
+    }
+
+    /**
+     * 修改自己的密码。
+     *
+     * <p>不做 token 失效：后端签的是无状态 JWT，要让旧 token 立刻失效就得引入黑名单存储，
+     * 那是本版明确不做的（见 spec 第 9 节）。客户端改密后继续用原 token，其他设备也照旧。
+     */
+    @Transactional
+    public void changePassword(Long userId, ChangePasswordRequest request) {
+        UserAccount account = userAccountRepository.findById(userId)
+                .orElseThrow(() -> new BusinessException(UserErrorCode.USER_NOT_FOUND));
+
+        if (!passwordEncoder.matches(request.getOldPassword(), account.getPassword())) {
+            throw new BusinessException(UserErrorCode.PASSWORD_INCORRECT);
+        }
+        if (passwordEncoder.matches(request.getNewPassword(), account.getPassword())) {
+            throw new BusinessException(UserErrorCode.NEW_PASSWORD_SAME_AS_OLD);
+        }
+
+        account.setPassword(passwordEncoder.encode(request.getNewPassword()));
+        userAccountRepository.save(account);
+
+        log.info("用户 [{}] 修改了密码", account.getUsername());
     }
 }

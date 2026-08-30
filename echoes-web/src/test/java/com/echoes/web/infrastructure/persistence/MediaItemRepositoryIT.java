@@ -104,7 +104,7 @@ class MediaItemRepositoryIT {
         save(one, "c", "2022-07-07T00:00:00Z");
         save(two, "d", "2026-08-08T00:00:00Z");
 
-        List<MediaItem> page = mediaItemRepository.findFirstPage(one, 10);
+        List<MediaItem> page = mediaItemRepository.findFirstPage(one, null, 10);
 
         assertThat(page).extracting(MediaItem::getOriginalFilename)
                 .containsExactly("b.jpg", "c.jpg", "a.jpg");
@@ -117,7 +117,7 @@ class MediaItemRepositoryIT {
         save(one, "c", "2022-07-07T00:00:00Z");
 
         List<MediaItem> next = mediaItemRepository.findAfterCursor(
-                one, anchor.getCapturedAt(), anchor.getId(), 10);
+                one, null, anchor.getCapturedAt(), anchor.getId(), 10);
 
         assertThat(next).extracting(MediaItem::getOriginalFilename).containsExactly("c.jpg", "a.jpg");
     }
@@ -127,10 +127,10 @@ class MediaItemRepositoryIT {
         MediaItem first = save(one, "a", "2020-01-01T00:00:00Z");
         MediaItem second = save(one, "b", "2020-01-01T00:00:00Z");
 
-        assertThat(mediaItemRepository.findFirstPage(one, 10))
+        assertThat(mediaItemRepository.findFirstPage(one, null, 10))
                 .extracting(MediaItem::getId)
                 .containsExactly(second.getId(), first.getId());
-        assertThat(mediaItemRepository.findAfterCursor(one, second.getCapturedAt(), second.getId(), 10))
+        assertThat(mediaItemRepository.findAfterCursor(one, null, second.getCapturedAt(), second.getId(), 10))
                 .extracting(MediaItem::getId)
                 .containsExactly(first.getId());
     }

@@ -21,6 +21,9 @@ import javax.imageio.ImageIO;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.within;
+import static org.hamcrest.Matchers.everyItem;
+import static org.hamcrest.Matchers.greaterThan;
+import static org.hamcrest.Matchers.is;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -369,5 +372,72 @@ class MediaQueryIT extends MediaIntegrationTestSupport {
         mockMvc.perform(get("/api/media"))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("COMMON_0401"));
+    }
+
+    // ===== 按类型筛选与统计 =====
+
+    /** 造一张图和一段视频，供筛选与统计用例共用。 */
+    private void uploadOneImageAndOneVideo() throws Exception {
+        uploadJpeg(MOM, "PHOTO.jpg", 100, 100, "2020-01-01T00:00:00Z");
+        upload(MOM, "CLIP.mp4", MediaTestFixtures.fakeVideo(), "2021-01-01T00:00:00Z", true);
+    }
+
+    @Test
+    void 按类型筛选只返回视频() throws Exception {
+        uploadOneImageAndOneVideo();
+
+        mockMvc.perform(get("/api/media")
+                        .param("kind", "VIDEO")
+                        .header("Authorization", "Bearer " + tokenOf(MOM)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items[*].kind").value(everyItem(is("VIDEO"))))
+                .andExpect(jsonPath("$.data.items.length()").value(1));
+    }
+
+    @Test
+    void 不传kind时返回全部() throws Exception {
+        uploadOneImageAndOneVideo();
+
+        mockMvc.perform(get("/api/media")
+                        .header("Authorization", "Bearer " + tokenOf(MOM)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items.length()").value(greaterThan(1)));
+    }
+
+    @Test
+    void kind取值非法时返回400() throws Exception {
+        mockMvc.perform(get("/api/media")
+                        .param("kind", "AUDIO")
+                        .header("Authorization", "Bearer " + tokenOf(MOM)))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void 统计接口分别给出总数图片数视频数() throws Exception {
+        uploadOneImageAndOneVideo();
+
+        mockMvc.perform(get("/api/media/stats")
+                        .header("Authorization", "Bearer " + tokenOf(MOM)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.total").value(2))
+                .andExpect(jsonPath("$.data.imageCount").value(1))
+                .andExpect(jsonPath("$.data.videoCount").value(1));
+    }
+
+    @Test
+    void 统计只算自己的内容() throws Exception {
+        uploadOneImageAndOneVideo();
+
+        // 另一个用户的统计必须是 0，用户隔离在统计接口上同样成立
+        mockMvc.perform(get("/api/media/stats")
+                        .header("Authorization", "Bearer " + tokenOf(DAD)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.total").value(0));
+    }
+
+    @Test
+    void 未登录取统计应返回401() throws Exception {
+        mockMvc.perform(get("/api/media/stats"))
+                .andExpect(status().isUnauthorized());
     }
 }
